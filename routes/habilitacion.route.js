@@ -12,6 +12,7 @@ router.post(
   express.raw({ type: '*/*', limit: '16mb' }),
   HabilitacionController.uploadProxy
 );
+router.post("/error-log", HabilitacionController.logError);
 router.post("/", HabilitacionController.add);
 router.put("/:id", HabilitacionController.update);
 router.put("/lazy/:id", HabilitacionController.updateLazy);

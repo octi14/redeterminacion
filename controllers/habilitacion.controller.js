@@ -1,5 +1,6 @@
 const Habilitacion = require('../models/habilitacion.model');
 const HabilitacionService = require('../services/habilitacion.service');
+const HabilitacionErrorLogService = require('../services/habilitacionErrorLog.service');
 const TicketController = require('../controllers/ticket.controller');
 const mongoose = require('mongoose');
 const ObjectId = mongoose.Types.ObjectId;
@@ -20,6 +21,52 @@ const s3 = new AWS.S3({
   secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
   region: process.env.AWS_REGION,
 });
+
+function safeErrorText(value, max = 2000) {
+  if (value == null) return undefined;
+  const text = typeof value === 'string' ? value : String(value);
+  return text.length > max ? text.slice(0, max) : text;
+}
+
+async function registrarErrorTramite(payload) {
+  try {
+    await HabilitacionErrorLogService.create({
+      origen: payload.origen || 'back',
+      paso: payload.paso || 'desconocido',
+      nroSolicitud: Number.isFinite(Number(payload.nroSolicitud))
+        ? Number(payload.nroSolicitud)
+        : undefined,
+      httpStatus: payload.httpStatus,
+      codigoError: safeErrorText(payload.codigoError, 200),
+      mensaje: safeErrorText(payload.mensaje, 1000),
+      detalle: safeErrorText(payload.detalle, 4000),
+      contexto: payload.contexto,
+    });
+  } catch (logErr) {
+    console.error('No se pudo guardar HabilitacionErrorLog:', logErr);
+  }
+}
+
+/** Endpoint público para que el front registre fallos del flujo de alta. */
+exports.logError = async function (req, res) {
+  try {
+    const body = req.body || {};
+    await registrarErrorTramite({
+      origen: 'front',
+      paso: body.paso || 'front',
+      nroSolicitud: body.nroSolicitud,
+      httpStatus: body.httpStatus,
+      codigoError: body.codigoError,
+      mensaje: body.mensaje,
+      detalle: body.detalle,
+      contexto: body.contexto,
+    });
+    return res.status(201).json({ message: 'Error registrado.' });
+  } catch (e) {
+    console.error('Error en logError habilitacion:', e);
+    return res.status(500).json({ message: 'No se pudo registrar el error.' });
+  }
+};
 
 exports.getAll = async function (req, res) {
   try {
@@ -157,6 +204,13 @@ exports.presignDocumentos = async function (req, res) {
     } else {
       nroTramite = await TicketController.getCurrent();
       if (nroTramite == null || typeof nroTramite === 'string') {
+        await registrarErrorTramite({
+          origen: 'back',
+          paso: 'presign-ticket',
+          httpStatus: 500,
+          mensaje: 'No se pudo reservar el número de trámite.',
+          detalle: typeof nroTramite === 'string' ? nroTramite : 'ticket null',
+        });
         return res.status(500).json({
           message: 'No se pudo reservar el número de trámite.',
         });
@@ -170,6 +224,18 @@ exports.presignDocumentos = async function (req, res) {
     });
   } catch (e) {
     console.error('Error presign documentos:', e);
+    await registrarErrorTramite({
+      origen: 'back',
+      paso: 'presign',
+      nroSolicitud: req.body && req.body.nroSolicitud,
+      httpStatus: 400,
+      codigoError: e.code || e.name,
+      mensaje: e.message,
+      detalle: e.stack,
+      contexto: {
+        filesCount: Array.isArray(req.body && req.body.files) ? req.body.files.length : 0,
+      },
+    });
     return res.status(400).json({
       message: e.message,
     });
@@ -236,6 +302,19 @@ exports.uploadProxy = async function (req, res) {
     });
   } catch (e) {
     console.error('Error upload-proxy:', e);
+    await registrarErrorTramite({
+      origen: 'back',
+      paso: 'upload-proxy',
+      nroSolicitud: req.headers['x-nro-solicitud'],
+      httpStatus: 500,
+      codigoError: e.code || e.name,
+      mensaje: e.message,
+      detalle: e.stack,
+      contexto: {
+        nombreDocumento: req.headers['x-nombre-documento'],
+        contentType: req.headers['x-content-type'] || req.headers['content-type'],
+      },
+    });
     return res.status(500).json({ message: 'No se pudo subir el archivo.' });
   }
 };
@@ -257,6 +336,12 @@ exports.add = async function (req, res) {
     const nroTramite = formData.nroSolicitud;
 
     if (nroTramite == null || nroTramite === '') {
+      await registrarErrorTramite({
+        origen: 'back',
+        paso: 'create-validacion',
+        httpStatus: 400,
+        mensaje: 'Falta nroSolicitud.',
+      });
       return res.status(400).json({
         message: 'Falta nroSolicitud. Primero solicite URLs de subida (POST /habilitaciones/presign).',
       });
@@ -269,12 +354,28 @@ exports.add = async function (req, res) {
       if (!documento) continue;
 
       if (documento.contenido && documento.contenido.data) {
+        await registrarErrorTramite({
+          origen: 'back',
+          paso: 'create-validacion',
+          nroSolicitud: nroTramite,
+          httpStatus: 400,
+          mensaje: 'Alta con base64 no soportada.',
+          contexto: { campo, nombreDocumento: documento.nombreDocumento },
+        });
         return res.status(400).json({
           message: 'El alta con archivos en base64 ya no está soportada. Use la subida directa a S3.',
         });
       }
 
       if (!documento.url) {
+        await registrarErrorTramite({
+          origen: 'back',
+          paso: 'create-validacion',
+          nroSolicitud: nroTramite,
+          httpStatus: 400,
+          mensaje: `Falta url de S3 para ${documento.nombreDocumento || campo}.`,
+          contexto: { campo, nombreDocumento: documento.nombreDocumento },
+        });
         return res.status(400).json({
           message: `Falta url de S3 para el documento ${documento.nombreDocumento || campo}.`,
         });
@@ -322,6 +423,24 @@ exports.add = async function (req, res) {
     });
   } catch (e) {
     console.error('Error creando habilitación:', e);
+    const formData = (req.body && req.body.habilitacion) || {};
+    await registrarErrorTramite({
+      origen: 'back',
+      paso: 'create',
+      nroSolicitud: formData.nroSolicitud,
+      httpStatus: 400,
+      codigoError: e.code || e.name,
+      mensaje: e.message,
+      detalle: e.stack,
+      contexto: {
+        tipoSolicitud: formData.solicitante && formData.solicitante.tipoSolicitud,
+        cuit: formData.solicitante && formData.solicitante.cuit,
+        nroLegajo: formData.nroLegajo,
+        docsCount: formData.documentos
+          ? Object.keys(formData.documentos).length
+          : 0,
+      },
+    });
     return res.status(400).json({
       message: e.message,
     });
