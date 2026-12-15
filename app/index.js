@@ -29,6 +29,7 @@ const VehiculoRoute = require('../routes/vehiculo.route');
 const TasaImportacionRoute = require('../routes/tasaImportacion.route');
 const TasaAutomotorRoute = require('../routes/tasaAutomotor.route');
 const TasaUrbanaRoute = require('../routes/tasaUrbana.route');
+const TasaBalnearioRoute = require('../routes/tasaBalneario.route');
 const TasaCatalogoRoute = require('../routes/tasaCatalogo.route');
 const ProvinciaNetRoute = require('../routes/provinciaNet.route');
 
@@ -43,7 +44,8 @@ app.use((req, res, next) => {
     req.method === "POST" &&
     (req.path === "/habilitaciones/upload-proxy" ||
       req.path === "/pagos/provincia-net/urbana/importar" ||
-      req.path.startsWith("/tasas/importaciones/"))
+      req.path.startsWith("/tasas/importaciones/") ||
+      req.path.startsWith("/tasas/balneario/importaciones"))
   ) {
     return next();
   }
@@ -54,7 +56,8 @@ app.use((req, res, next) => {
     req.method === "POST" &&
     (req.path === "/habilitaciones/upload-proxy" ||
       req.path === "/pagos/provincia-net/urbana/importar" ||
-      req.path.startsWith("/tasas/importaciones/"))
+      req.path.startsWith("/tasas/importaciones/") ||
+      req.path.startsWith("/tasas/balneario/importaciones"))
   ) {
     return next();
   }
@@ -126,6 +129,7 @@ app.use("/tasas/importaciones", TasaImportacionRoute);
 app.use("/tasas/tipos", TasaCatalogoRoute);
 app.use("/tasas/automotores", TasaAutomotorRoute);
 app.use("/tasas/urbana", TasaUrbanaRoute);
+app.use("/tasas/balneario", TasaBalnearioRoute);
 app.use("/pagos/provincia-net", ProvinciaNetRoute);
 app.use("/user-activities", userActivityRoute);
 

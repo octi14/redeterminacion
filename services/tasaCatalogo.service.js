@@ -14,6 +14,20 @@ const TASAS = [
     },
   },
   {
+    codigo: "BALNEARIO",
+    nombre: "Canon de balneario",
+    descripcion: "Boleta anual asociada al legajo del balneario.",
+    identificador: "legajo",
+    icono: "umbrella",
+    formatos: ["completo"],
+    importacionHabilitada: true,
+    tema: {
+      principal: "#13875e",
+      oscuro: "#075e4a",
+      suave: "#e3f5ed",
+    },
+  },
+  {
     codigo: "URBANA",
     nombre: "Tasas urbanas",
     descripcion: "Boletas asociadas a la partida municipal.",

@@ -24,7 +24,7 @@ async function crearPagina(pdf, tipoTasa) {
   const tasa = TasaCatalogo.requerir(tipoTasa);
   const page = pdf.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
 
-  if ((tasa.codigo === "AUTOMOTORES" || tasa.codigo === "URBANA") && fs.existsSync(BOLETA_BG_PATH)) {
+  if ((tasa.codigo === "AUTOMOTORES" || tasa.codigo === "URBANA" || tasa.codigo === "BALNEARIO") && fs.existsSync(BOLETA_BG_PATH)) {
     const background = await pdf.embedJpg(fs.readFileSync(BOLETA_BG_PATH));
     page.drawImage(background, { x: 0, y: 0, width: PAGE_WIDTH, height: PAGE_HEIGHT });
     return page;
