@@ -1,4 +1,8 @@
 const { Schema, model } = require('mongoose');
+const { TIPOS_SEPULTURA_KEYS } = require('../config/cementerioSepulturas');
+const {
+  TIPOS_DOCUMENTO_RESPONSABLE, PROVINCIAS, PAISES, PAIS_ARGENTINA, mensajeDocumentoInvalido, mensajeCodigoPostalInvalido,
+} = require('../config/cementerioResponsable');
 
 const documentoSchema = new Schema(
   {
@@ -10,12 +14,54 @@ const documentoSchema = new Schema(
   { autoIndex: false }
 );
 
-const funerariaSchema = new Schema({
-  cuit: { type: String, required: true },
-  responsable: { type: String, required: true },
+// Persona responsable del óbito (no de la funeraria: los datos de la funeraria viven en su ficha, `Funeraria`).
+const responsableObitoSchema = new Schema({
+  tipoDocumento: { type: String, enum: TIPOS_DOCUMENTO_RESPONSABLE, required: true },
+  numeroDocumento: {
+    type: String,
+    required: true,
+    validate: {
+      // Mongoose usa el mensaje de la excepción como mensaje del error de validación.
+      validator(valor) {
+        const mensaje = mensajeDocumentoInvalido(this.tipoDocumento, valor);
+        if (mensaje) throw new Error(mensaje);
+        return true;
+      },
+    },
+  },
+  nombre: { type: String, required: true },
   telefono: { type: String, required: true },
   mail: { type: String, required: true },
-});
+  pais: { type: String, enum: PAISES, required: true },
+  // Solo se informa para Argentina; para el resto del mundo ciudad, código postal y dirección alcanzan.
+  provincia: {
+    type: String,
+    required() { return this.pais === PAIS_ARGENTINA; },
+    validate: {
+      validator(valor) {
+        if (this.pais === PAIS_ARGENTINA) {
+          if (!PROVINCIAS.includes(valor)) throw new Error('La provincia no es válida.');
+        } else if (valor) {
+          throw new Error('La provincia solo se informa para Argentina.');
+        }
+        return true;
+      },
+    },
+  },
+  ciudad: { type: String, required: true },
+  codigoPostal: {
+    type: String,
+    required: true,
+    validate: {
+      validator(valor) {
+        const mensaje = mensajeCodigoPostalInvalido(this.pais, valor);
+        if (mensaje) throw new Error(mensaje);
+        return true;
+      },
+    },
+  },
+  direccion: { type: String, required: true },
+}, { _id: false });
 
 const obitoSchema = new Schema({
   apellido: { type: String, required: true },
@@ -26,12 +72,12 @@ const obitoSchema = new Schema({
 });
 
 const certificadoDefuncionSchema = new Schema({
-  funeraria: funerariaSchema,
+  responsableObito: { type: responsableObitoSchema, required: true },
   funerariaId: { type: Schema.Types.ObjectId, ref: 'Funeraria', index: true },
   periodoId: { type: Schema.Types.ObjectId, ref: 'PeriodoCementerio', index: true },
   obito: obitoSchema,
   documentos: documentoSchema,
-  tipoSepultura: { type: String, enum: ['economico', 'intermedio', 'premium'], required: true },
+  tipoSepultura: { type: String, enum: TIPOS_SEPULTURA_KEYS, required: true },
   precioAplicado: { type: Number, required: true },
   condicionPago: { type: String, enum: ['PAGO', 'EXENTO'], default: 'PAGO' },
   estadoRevisionPago: { type: String, enum: ['PENDIENTE', 'APROBADO', 'RECHAZADO'], default: 'PENDIENTE' },

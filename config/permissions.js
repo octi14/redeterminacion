@@ -21,6 +21,11 @@ const PERMISSIONS = {
   CEMENTERIO_CONFIRM: "cementerio.confirm",
   CEMENTERIO_REVIEW: "cementerio.review",
   CEMENTERIO_ADMIN: "cementerio.admin",
+  CEMENTERIO_LIBRO_READ: "cementerio.libro.read",
+  CEMENTERIO_LIBRO_WRITE: "cementerio.libro.write",
+  CEMENTERIO_LIBRO_ESPACIOS: "cementerio.libro.espacios",
+  // Editar los datos de un óbito ya cargado. No se asigna a ningún rol: solo lo tienen los administradores ('*').
+  CEMENTERIO_LIBRO_OBITOS_EDIT: "cementerio.libro.obitos.edit",
 
   COMPRAS_ORDENES_READ: "compras.ordenes.read",
   COMPRAS_ORDENES_UPDATE: "compras.ordenes.update",

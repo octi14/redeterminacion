@@ -8,9 +8,12 @@ const PeriodoService = require('../services/periodoCementerio.service');
 
 const CUITS_PRUEBA = ['30700000001', '30700000002'];
 const PRECIOS = {
-  economico: 1000,
-  intermedio: 10000,
-  premium: 100000,
+  urna: 3000,
+  nicho_fila_1: 23900,
+  nicho_fila_2: 31750,
+  nicho_fila_3: 23900,
+  nicho_fila_4: 13000,
+  fosa: 23300,
 };
 const TIPOS = Object.keys(PRECIOS);
 const APELLIDOS = [
@@ -59,11 +62,17 @@ function buildFallecido(funeraria, periodo, funerariaIndex, periodoIndex, itemIn
   return {
     funerariaId: funeraria._id,
     periodoId: periodo._id,
-    funeraria: {
-      cuit: funeraria.cuit,
-      responsable: funeraria.responsable || 'Responsable QA',
-      telefono: funeraria.telefono || '2255000000',
-      mail: funeraria.mail || 'cementerio.qa@gesell.gob.ar',
+    responsableObito: {
+      tipoDocumento: 'DNI',
+      numeroDocumento: String(30000000 + itemIndex),
+      nombre: `Familiar QA ${itemIndex + 1}`,
+      telefono: '2255000000',
+      mail: `familiar.qa.${itemIndex + 1}@example.com`,
+      pais: 'AR',
+      provincia: 'Buenos Aires',
+      ciudad: 'Villa Gesell',
+      codigoPostal: '7165',
+      direccion: `Avenida 3 N° ${100 + itemIndex}`,
     },
     obito: {
       apellido: `QA ${APELLIDOS[(itemIndex + periodoIndex) % APELLIDOS.length]}`,

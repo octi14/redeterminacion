@@ -18,6 +18,15 @@ exports.create = async function (formData) {
   }
 };
 
+// `findOneAndUpdate` no corre los validadores del esquema: al editar se validan los datos del responsable acá.
+exports.validarResponsableObito = function (responsableObito) {
+  const error = new CertificadoDefuncion({ responsableObito }).validateSync(['responsableObito']);
+  if (error) {
+    const mensajes = Object.values(error.errors).map((e) => (e.reason && e.reason.message) || e.message);
+    throw new Error(mensajes.join(' '));
+  }
+};
+
 exports.update = async function (id, update) {
   return CertificadoDefuncion.findOneAndUpdate({ _id: id }, update, { new: true });
 };

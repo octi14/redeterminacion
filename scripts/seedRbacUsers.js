@@ -19,6 +19,8 @@ const users = [
   { username: "test.pagos.dobles.jefe@gesell.gob.ar", roleKey: "pagos_dobles_jefe" },
   { username: "test.funeraria.1@gesell.gob.ar", roleKey: "cementerio_funeraria", admin: "cementerio" },
   { username: "test.funeraria.2@gesell.gob.ar", roleKey: "cementerio_funeraria_jefe", admin: "cementerio" },
+  { username: "test.cementerio.personal@gesell.gob.ar", roleKey: "cementerio_personal" },
+  { username: "test.cementerio.personal.jefe@gesell.gob.ar", roleKey: "cementerio_personal_jefe" },
   { username: "test.compras@gesell.gob.ar", roleKey: "compras" },
   { username: "test.compras.jefe@gesell.gob.ar", roleKey: "compras_jefe" },
   { username: "test.hacienda@gesell.gob.ar", roleKey: "hacienda" },

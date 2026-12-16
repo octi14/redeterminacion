@@ -1,6 +1,7 @@
 const Funeraria = require('../models/funeraria.model');
 const User = require('../models/user.model');
 const AuthService = require('../services/cementerioAuth.service');
+const FunerariaService = require('../services/cementerioFuneraria.service');
 
 const sendError = (res, error) => res.status(error.status || 400).json({ message: error.message });
 
@@ -60,6 +61,36 @@ exports.associateUser = async function (req, res) {
     user.funerariaId = funeraria._id;
     await user.save();
     return res.status(200).json({ data: user });
+  } catch (error) {
+    return sendError(res, error);
+  }
+};
+
+// La funeraria del usuario logueado: ver y completar sus propios datos de contacto.
+function funerariaDelUsuario(user) {
+  if (!user.funerariaId) {
+    throw Object.assign(new Error('El usuario no tiene una funeraria asociada.'), { status: 400 });
+  }
+  return user.funerariaId;
+}
+
+exports.getMine = async function (req, res) {
+  try {
+    const user = await AuthService.getUser(req);
+    AuthService.requireAnyPermission(user, ['cementerio.read', 'cementerio.update']);
+    const funeraria = await FunerariaService.obtener(funerariaDelUsuario(user));
+    return res.status(200).json({ data: FunerariaService.presentar(funeraria) });
+  } catch (error) {
+    return sendError(res, error);
+  }
+};
+
+exports.updateMine = async function (req, res) {
+  try {
+    const user = await AuthService.getUser(req);
+    AuthService.requirePermission(user, 'cementerio.update');
+    const funeraria = await FunerariaService.actualizarContacto(funerariaDelUsuario(user), req.body.funeraria || req.body);
+    return res.status(200).json({ data: FunerariaService.presentar(funeraria) });
   } catch (error) {
     return sendError(res, error);
   }

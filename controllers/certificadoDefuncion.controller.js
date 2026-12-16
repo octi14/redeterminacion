@@ -4,6 +4,20 @@ const PeriodoCementerio = require('../models/periodoCementerio.model');
 const PeriodoService = require('../services/periodoCementerio.service');
 const AuthService = require('../services/cementerioAuth.service');
 const StorageService = require('../services/cementerioStorage.service');
+const CuposService = require('../services/cementerioCupos.service');
+const FunerariaService = require('../services/cementerioFuneraria.service');
+
+
+exports.getCupos = async function (req, res) {
+  try {
+    const user = await AuthService.getUser(req);
+    AuthService.requireAnyPermission(user, ['cementerio.read', 'cementerio.update', 'cementerio.admin']);
+    const cupos = await CuposService.getCupos();
+    return res.status(200).json({ data: cupos });
+  } catch (e) {
+    return res.status(e.status || 400).json({ message: e.message });
+  }
+};
 
 
 exports.getAll = async function (req, res) {
@@ -26,8 +40,23 @@ exports.add = async function (req, res) {
     const documentos = req.body && req.body.certificado && req.body.certificado.documentos || {};
     const formData = req.body && req.body.certificado || {};
     const funerariaId = AuthService.resolveFunerariaId(user, formData.funerariaId);
+
+    const funeraria = await FunerariaService.obtener(funerariaId);
+    const faltantes = FunerariaService.camposFaltantes(funeraria);
+    if (faltantes.length) {
+      return res.status(409).json({
+        message: 'Completá los datos de la funeraria antes de cargar fallecidos.',
+        code: 'FUNERARIA_DATOS_INCOMPLETOS',
+        faltantes,
+      });
+    }
+
     const periodo = await PeriodoService.getOrCreateOpenPeriod(funerariaId);
     if (periodo.estado !== 'ABIERTO') return res.status(409).json({ message: 'No hay un período abierto para la funeraria.' });
+
+    if (await CuposService.isAgotado(formData.tipoSepultura)) {
+      return res.status(409).json({ message: 'No quedan cupos disponibles para el tipo de sepultura seleccionado.' });
+    }
 
     formData.funerariaId = funerariaId;
     formData.periodoId = periodo._id;
@@ -68,10 +97,15 @@ exports.update = async (req, res) => {
     if (!periodo || periodo.estado !== 'ABIERTO') {
       return res.status(409).json({ message: 'El período está cerrado y no admite modificaciones.' });
     }
+    if (payload.tipoSepultura && payload.tipoSepultura !== String(current.tipoSepultura)
+      && await CuposService.isAgotado(payload.tipoSepultura)) {
+      return res.status(409).json({ message: 'No quedan cupos disponibles para el tipo de sepultura seleccionado.' });
+    }
     delete payload.funerariaId;
     delete payload.periodoId;
     delete payload.estadoRevisionPago;
     delete payload.documentos;
+    if (payload.responsableObito !== undefined) Service.validarResponsableObito(payload.responsableObito);
     payload.modificadoPorUsuarioId = user._id;
     const updated = await Service.update(id, payload);
     if (!updated) return res.status(404).json({ error: 'Documento no encontrado' });

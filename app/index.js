@@ -28,6 +28,7 @@ const VehiculoRoute = require('../routes/vehiculo.route');
 const CertificadoDefuncionRoute = require('../routes/certificadoDefuncion.route');
 const PeriodoCementerioRoute = require('../routes/periodoCementerio.route');
 const FunerariaRoute = require('../routes/funeraria.route');
+const CementerioLibroRoute = require('../routes/cementerioLibro.route');
 const TasaImportacionRoute = require('../routes/tasaImportacion.route');
 const TasaAutomotorRoute = require('../routes/tasaAutomotor.route');
 const TasaUrbanaRoute = require('../routes/tasaUrbana.route');
@@ -99,5 +100,6 @@ app.use("/user-activities", userActivityRoute);
 app.use('/cementerio/certificadosDefuncion', CertificadoDefuncionRoute);
 app.use('/cementerio/periodos', PeriodoCementerioRoute);
 app.use('/cementerio/funerarias', FunerariaRoute);
+app.use('/cementerio/libro', CementerioLibroRoute);
 
 module.exports = app;

@@ -96,7 +96,8 @@ exports.reviewIndividual = async function (req, res) {
     fallecido.observacionRevisionPago = req.body.observacion;
     fallecido.revisadoPorUsuarioId = user._id;
     fallecido.fechaRevisionPago = new Date();
-    await fallecido.save();
+    // Los certificados anteriores a los datos ampliados del responsable no tienen todos los campos obligatorios.
+    await fallecido.save({ validateModifiedOnly: true });
     return res.status(200).json({ data: fallecido });
   } catch (error) {
     return sendError(res, error);

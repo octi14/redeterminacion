@@ -82,6 +82,18 @@ const roles = [
     permissions: ["cementerio.read", "cementerio.admin"],
   },
   {
+    key: "cementerio_personal",
+    name: "Cementerio Personal",
+    description: "Personal del cementerio: registra inhumaciones, traslados, exhumaciones y observaciones en el libro digital.",
+    permissions: ["cementerio.libro.read", "cementerio.libro.write"],
+  },
+  {
+    key: "cementerio_personal_jefe",
+    name: "Cementerio Personal Jefe",
+    description: "Personal del cementerio con permiso para actualizar manualmente los espacios disponibles por tipo de sepultura.",
+    permissions: ["cementerio.libro.read", "cementerio.libro.write", "cementerio.libro.espacios"],
+  },
+  {
     key: "compras",
     name: "Compras",
     description: "Gestion de ordenes de compra sin vales.",
