@@ -566,6 +566,8 @@ exports.getDocumentosById = async (req, res) => {
     const documentosObtenidos = {};
 
     for (const documento of documentosArray) {
+      // Tras borrar los documentos de un tramite quedan entradas nulas en el arreglo.
+      if (!documento) continue;
       try {
         const fileKey = await resolveDocumentoS3Key(
           documento,
