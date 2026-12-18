@@ -26,10 +26,30 @@ exports.getAll = async function (req, res) {
   }
 };
 
+const ZONA_HORARIA = "America/Argentina/Buenos_Aires";
+
+function fechaLocal(fecha) {
+  return new Date(fecha).toLocaleDateString("es-AR", { timeZone: ZONA_HORARIA });
+}
+
+// Público: el formulario de reserva lo usa para saber qué días y horarios están completos.
+exports.getOcupados = async function (req, res) {
+  try {
+    const ocupados = await TurnoService.findOcupados();
+    return res.status(200).json({
+      data: ocupados,
+    });
+  } catch (e) {
+    return res.status(400).json({
+      message: e.message,
+    });
+  }
+};
+
 exports.add = async function (req, res) {
   try {
     // TODO: validate req.body
-    const { dia, horario, nombre, dni, domicilio, nroTramite, tipoTramite } = req.body.turno;
+    const { dia, horario, nombre, dni, domicilio, nroTramite, tipoTramite } = req.body.turno || {};
 
     // Verificar si alguno de los campos está vacío o es null
     if (!dia || !horario || !nombre || !dni || !domicilio || !nroTramite || !tipoTramite) {
@@ -38,11 +58,47 @@ exports.add = async function (req, res) {
       });
     }
 
+    if (Number.isNaN(new Date(dia).getTime())) {
+      return res.status(400).json({
+        message: "La fecha del turno no es válida",
+      });
+    }
+
+    // La reserva es pública (sin sesión): solo se acepta para un trámite que está
+    // esperando turno, y el paso del trámite a "Esperando inspección" se hace acá.
+    const habilitacion = await HabilitacionService.getEstadoByNroTramite(nroTramite);
+    if (!habilitacion) {
+      return res.status(404).json({
+        message: "No se encontró el trámite.",
+      });
+    }
+    const observaciones = habilitacion.observaciones || "";
+    const reservada = await HabilitacionService.updateSiEstado(habilitacion._id, "Esperando turno", {
+      status: "Esperando inspección",
+      observaciones: observaciones + " - " + "Turno solicitado el día " + fechaLocal(new Date()) +
+        " - " + "Se debe inspeccionar el comercio el día " + fechaLocal(dia) + " a las " + horario,
+    });
+    if (!reservada) {
+      return res.status(409).json({
+        message: "El trámite no está esperando un turno de inspección.",
+      });
+    }
+
     const turnoData = {
       dia, horario, nombre, dni, domicilio, nroTramite, tipoTramite
     }
 
-    const createdTurno = await TurnoService.create(turnoData);
+    let createdTurno;
+    try {
+      createdTurno = await TurnoService.create(turnoData);
+    } catch (e) {
+      // Sin turno guardado, el trámite vuelve a quedar esperando turno.
+      await HabilitacionService.updateSiEstado(habilitacion._id, "Esperando inspección", {
+        status: "Esperando turno",
+        observaciones,
+      });
+      throw e;
+    }
 
     const { notificacion } = req.body;
     if (notificacion?.templateKey) {

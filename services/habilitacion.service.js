@@ -50,6 +50,17 @@ exports.getById = async function (id) {
   return Habilitacion.findById(id);
 };
 
+exports.getEstadoByNroTramite = async function (nroTramite) {
+  return Habilitacion.findOne({ nroSolicitud: nroTramite }).select('status observaciones');
+};
+
+// Cambia el trámite solo si sigue en el estado esperado (evita dos reservas a la vez).
+exports.updateSiEstado = async function (id, statusActual, update) {
+  return Habilitacion.findOneAndUpdate({ _id: id, status: statusActual }, update, {
+    new: true,
+  }).select('-documentos');
+};
+
 exports.getMailByNroTramite = async function (nroTramite) {
   const habilitacion = await Habilitacion.findOne({ nroSolicitud: nroTramite }).select('solicitante.mail');
   return habilitacion?.solicitante?.mail || null;

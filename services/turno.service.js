@@ -84,6 +84,11 @@ exports.findAll = async function () {
   }
 };
 
+// Para la reserva pública: solo día y horario de cada turno, sin datos personales.
+exports.findOcupados = async function () {
+  return Turno.find({}).select("dia horario -_id").lean();
+};
+
 exports.create = async function (turnoData) {
   const file = new Turno(turnoData);
   await file.save();
