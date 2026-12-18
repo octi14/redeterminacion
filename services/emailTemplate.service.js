@@ -170,7 +170,7 @@ Si tiene dudas o necesita mas informacion, por favor comuniquese con el Departam
     module: 'Comercio',
     name: 'Solicitud comercial rechazada',
     description: 'Se envia cuando una solicitud comercial es rechazada.',
-    variables: ['nroTramite', 'tipoSolicitud', 'rubro', 'elementosIncorrectos'],
+    variables: ['nroTramite', 'tipoSolicitud', 'rubro', 'motivo', 'elementosIncorrectos'],
     subject: 'Solicitud de tramite comercial rechazada - Nro {{nroTramite}}',
     body: `Estimado/a contribuyente,
 
@@ -179,10 +179,12 @@ Su solicitud de tramite comercial ha sido rechazada.
 Numero de tramite: {{nroTramite}}
 Tipo de solicitud: {{tipoSolicitud}}
 Rubro: {{rubro}}
-
+{{#motivo}}
+Motivo de rechazo: {{motivo}}
+{{/motivo}}{{#elementosIncorrectos}}
 Se han detectado elementos incorrectos en la documentacion presentada, los cuales se detallan a continuacion:
 {{elementosIncorrectos}}
-
+{{/elementosIncorrectos}}
 Debera volver a presentar la solicitud una vez subsanados los errores detectados.
 
 Importante: La documentacion que adjunte debe ser legible y en formato PDF o imagen.`,
@@ -390,10 +392,18 @@ exports.render = async (key, context = {}) => {
     throw error;
   }
 
-  const renderText = (text) => String(text || '').replace(/\{\{\s*([\w.]+)\s*\}\}/g, (_match, variable) => {
-    const value = String(variable).split('.').reduce((acc, part) => acc?.[part], context);
-    return value === undefined || value === null ? '' : String(value);
-  });
+  const valueOf = (variable) => String(variable).split('.').reduce((acc, part) => acc?.[part], context);
+  const hasContent = (value) => value !== undefined && value !== null && String(value).trim() !== '';
+
+  const renderText = (text) => String(text || '')
+    // Bloque opcional: lo que esta entre {{#variable}} y {{/variable}} solo se incluye si la variable tiene contenido.
+    .replace(/\{\{#\s*([\w.]+)\s*\}\}([\s\S]*?)\{\{\/\s*\1\s*\}\}/g, (_match, variable, block) => (
+      hasContent(valueOf(variable)) ? block : ''
+    ))
+    .replace(/\{\{\s*([\w.]+)\s*\}\}/g, (_match, variable) => {
+      const value = valueOf(variable);
+      return value === undefined || value === null ? '' : String(value);
+    });
 
   return {
     asunto: renderText(template.subject),
