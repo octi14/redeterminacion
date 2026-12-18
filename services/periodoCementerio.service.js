@@ -74,6 +74,8 @@ exports.calculateSummary = function (fallecidos) {
   return { detalle, total };
 };
 
+const firmarRechazos = (rechazos) => (rechazos || []).map(item => ({ ...item, url: StorageService.getSignedUrl(item.url) }));
+
 exports.formatPeriod = function (periodo, fallecidos) {
   const resumen = exports.calculateSummary(fallecidos);
   const formattedFallecidos = fallecidos.map(item => {
@@ -82,7 +84,7 @@ exports.formatPeriod = function (periodo, fallecidos) {
     documentosArray.forEach(documento => {
       documentos[documento.nombreDocumento] = { url: StorageService.getSignedUrl(documento.url) };
     });
-    return { ...item, id: item._id, documentos };
+    return { ...item, id: item._id, documentos, rechazosPago: firmarRechazos(item.rechazosPago) };
   });
   const comprobantePagoMensual = periodo.comprobantePagoMensual && periodo.comprobantePagoMensual.url
     ? { ...periodo.comprobantePagoMensual, url: StorageService.getSignedUrl(periodo.comprobantePagoMensual.url) }
@@ -90,6 +92,7 @@ exports.formatPeriod = function (periodo, fallecidos) {
   return {
     ...periodo,
     comprobantePagoMensual,
+    rechazosPagoMensual: firmarRechazos(periodo.rechazosPagoMensual),
     id: periodo._id,
     funeraria: periodo.funerariaId,
     funerariaId: periodo.funerariaId && periodo.funerariaId._id || periodo.funerariaId,

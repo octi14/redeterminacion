@@ -15,6 +15,9 @@ router.get('/obitos/siguiente-numero-orden', puedeLeer, Controller.siguienteNume
 router.get('/obitos/:id', puedeLeer, Controller.obtenerObito);
 router.put('/obitos/:id', puedeEditarObitos, Controller.actualizarObito);
 
+// Fallecidos declarados por las funerarias que todavía no están en el libro.
+router.get('/declaraciones', puedeEscribir, Controller.buscarDeclaraciones);
+
 router.get('/movimientos', puedeLeer, Controller.listarMovimientos);
 router.post('/movimientos', puedeEscribir, Controller.registrarMovimiento);
 

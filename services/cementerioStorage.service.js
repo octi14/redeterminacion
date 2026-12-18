@@ -23,11 +23,15 @@ function isAllowedDocument({ nombre, contentType }) {
     || /\.(pdf|jpe?g|png|gif|webp|bmp)$/.test(name);
 }
 
-exports.uploadBase64 = async function ({ folder = 'cementerio', nombre, contentType, data }) {
+exports.validarArchivo = function ({ nombre, contentType, data }) {
   if (!data) throw new Error('El archivo no contiene datos.');
   if (!isAllowedDocument({ nombre, contentType })) {
     throw new Error('Solo se permiten archivos PDF o imagen.');
   }
+};
+
+exports.uploadBase64 = async function ({ folder = 'cementerio', nombre, contentType, data }) {
+  exports.validarArchivo({ nombre, contentType, data });
   const safeName = String(nombre || 'archivo').replace(/[^a-zA-Z0-9._-]/g, '_');
   const result = await s3.upload({
     Bucket: process.env.AWS_BUCKET || 'haciendagesell',

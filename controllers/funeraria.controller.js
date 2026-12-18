@@ -3,7 +3,13 @@ const User = require('../models/user.model');
 const AuthService = require('../services/cementerioAuth.service');
 const FunerariaService = require('../services/cementerioFuneraria.service');
 
-const sendError = (res, error) => res.status(error.status || 400).json({ message: error.message });
+const sendError = (res, error) => {
+  if (error.code === 11000) return res.status(409).json({ message: 'Ya hay una funeraria registrada con ese CUIT.' });
+  if (error.name === 'ValidationError') {
+    return res.status(400).json({ message: Object.values(error.errors).map((item) => item.message).join(' ') });
+  }
+  return res.status(error.status || 400).json({ message: error.message });
+};
 
 exports.getAll = async function (req, res) {
   try {
@@ -30,7 +36,7 @@ exports.update = async function (req, res) {
   try {
     const user = await AuthService.getUser(req);
     AuthService.requirePermission(user, 'cementerio.admin');
-    const funeraria = await Funeraria.findByIdAndUpdate(req.params.id, req.body.funeraria || req.body, { new: true });
+    const funeraria = await Funeraria.findByIdAndUpdate(req.params.id, req.body.funeraria || req.body, { new: true, runValidators: true });
     if (!funeraria) return res.status(404).json({ message: 'Funeraria no encontrada.' });
     return res.status(200).json({ data: funeraria });
   } catch (error) {

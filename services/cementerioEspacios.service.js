@@ -34,8 +34,8 @@ exports.getEspacios = async function () {
       {
         $group: {
           _id: null,
-          ocupados: { $sum: { $cond: [{ $lt: ['$efectoEspacios.delta', 0] }, 1, 0] } },
-          devueltos: { $sum: { $cond: [{ $gt: ['$efectoEspacios.delta', 0] }, 1, 0] } },
+          ocupados: { $sum: { $cond: [{ $lt: ['$efectoEspacios.delta', 0] }, { $abs: '$efectoEspacios.delta' }, 0] } },
+          devueltos: { $sum: { $cond: [{ $gt: ['$efectoEspacios.delta', 0] }, '$efectoEspacios.delta', 0] } },
         },
       },
     ]);

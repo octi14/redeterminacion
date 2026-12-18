@@ -1,6 +1,6 @@
 const { Schema, model } = require('mongoose');
 const ubicacionSchema = require('./ubicacionCementerio.schema');
-const { ESTADOS_OBITO, ESTADOS_CIVILES, ORIGENES_OBITO } = require('../config/cementerioLibro');
+const { ESTADOS_OBITO, ESTADOS_CIVILES, ORIGENES_OBITO, TIPOS_DOCUMENTO_FALLECIDO } = require('../config/cementerioLibro');
 
 const texto = { type: String, trim: true };
 
@@ -12,6 +12,8 @@ const obitoCementerioSchema = new Schema({
   fallecido: {
     apellido: { type: String, required: true, trim: true },
     nombre: { type: String, required: true, trim: true },
+    tipoDocumento: { type: String, enum: TIPOS_DOCUMENTO_FALLECIDO },
+    numeroDocumento: { type: String, trim: true, index: true },
     domicilio: texto,
     nacionalidad: texto,
     edad: texto,
@@ -31,6 +33,9 @@ const obitoCementerioSchema = new Schema({
   observaciones: texto,
 
   origen: { type: String, enum: ORIGENES_OBITO, required: true },
+
+  // Declaración de la funeraria con la que se registró la inhumación. Una declaración va con un solo óbito.
+  declaracionId: { type: Schema.Types.ObjectId, ref: 'CertificadoDefuncion', unique: true, sparse: true },
 
   // Estado y ubicación vigentes: se recalculan en cada movimiento.
   estado: { type: String, enum: ESTADOS_OBITO, required: true, index: true },

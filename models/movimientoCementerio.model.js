@@ -1,9 +1,20 @@
 const { Schema, model } = require('mongoose');
 const ubicacionSchema = require('./ubicacionCementerio.schema');
-const { TIPOS_MOVIMIENTO, TIPOS_UBICACION } = require('../config/cementerioLibro');
+const { TIPOS_MOVIMIENTO, TIPOS_UBICACION, ENTRADA_LIBRE_CAMPOS } = require('../config/cementerioLibro');
+
+const entradaLibreSchema = new Schema(
+  Object.fromEntries(ENTRADA_LIBRE_CAMPOS.map((campo) => [campo, { type: String, trim: true }])),
+  { _id: false },
+);
 
 const movimientoCementerioSchema = new Schema({
-  obitoId: { type: Schema.Types.ObjectId, ref: 'ObitoCementerio', required: true, index: true },
+  // Las entradas libres son las únicas que no pertenecen a un óbito.
+  obitoId: {
+    type: Schema.Types.ObjectId,
+    ref: 'ObitoCementerio',
+    required() { return this.tipo !== 'LIBRE'; },
+    index: true,
+  },
   tipo: { type: String, enum: TIPOS_MOVIMIENTO, required: true, index: true },
   fecha: { type: Date, required: true },
 
@@ -15,11 +26,20 @@ const movimientoCementerioSchema = new Schema({
 
   observaciones: { type: String, trim: true },
 
-  // Cómo afectó este movimiento a los espacios disponibles: delta -1 ocupa un espacio, +1 lo devuelve.
+  // LIBRE: los datos tal como se escribieron, y el mismo texto normalizado para el buscador.
+  libre: entradaLibreSchema,
+  libreBusqueda: String,
+
+  // Cómo afectó este movimiento a los espacios disponibles: delta negativo los ocupa, positivo los devuelve.
+  // En OBSERVACION y LIBRE es lo que indicó quien lo cargó; en el resto sale de las ubicaciones (-1 o +1).
   efectoEspacios: [{
     _id: false,
     tipo: { type: String, enum: TIPOS_UBICACION, required: true },
-    delta: { type: Number, enum: [-1, 1], required: true },
+    delta: {
+      type: Number,
+      required: true,
+      validate: { validator: (valor) => Number.isInteger(valor) && valor !== 0, message: 'El efecto sobre los espacios debe ser un entero distinto de 0.' },
+    },
   }],
 
   // El óbito se dio de alta junto con este movimiento, a partir del libro en papel.

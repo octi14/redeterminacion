@@ -6,6 +6,16 @@ const comprobanteSchema = new Schema({
   contentType: String,
 }, { _id: false });
 
+// Comprobantes mensuales que Recaudaciones rechazó y la funeraria ya reemplazó.
+const rechazoSchema = new Schema({
+  motivo: String,
+  nombre: String,
+  contentType: String,
+  url: String,
+  fechaCorreccion: Date,
+  corregidoPorUsuarioId: { type: Schema.Types.ObjectId, ref: 'users' },
+}, { _id: false });
+
 const periodoCementerioSchema = new Schema({
   funerariaId: { type: Schema.Types.ObjectId, ref: 'Funeraria', required: true, index: true },
   fechaInicio: { type: Date, required: true },
@@ -25,7 +35,9 @@ const periodoCementerioSchema = new Schema({
     default: 'PENDIENTE',
   },
   observacionPagoMensual: String,
+  rechazosPagoMensual: [rechazoSchema],
   fechaConfirmacion: Date,
+  fechaReenvio: Date,
   fechaResolucion: Date,
   confirmadoPorUsuarioId: { type: Schema.Types.ObjectId, ref: 'users' },
   resueltoPorUsuarioId: { type: Schema.Types.ObjectId, ref: 'users' },

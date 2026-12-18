@@ -10,24 +10,17 @@ const {
   ORIGENES_OBITO,
   ESTADOS_CIVILES,
   UBICACION_CAMPOS,
+  TIPOS_SIN_CONSTANCIA,
+  ENTRADA_LIBRE_CAMPOS,
+  TIPOS_DOCUMENTO_FALLECIDO,
+  TIPOS_CON_MODIFICACION_ESPACIOS,
+  MAX_MODIFICACION_ESPACIOS,
 } = require('../config/cementerioLibro');
 
-const { fail, texto } = require('./cementerioLibro.helpers');
+const { fail, texto, normalizar, escapeRegex, normalizarDocumento } = require('./cementerioLibro.helpers');
+const Declaraciones = require('./cementerioDeclaraciones.service');
 
 // ---------- Helpers ----------
-function normalizar(value) {
-  return String(value || '')
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-function escapeRegex(value) {
-  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
 function enteroPositivo(value, etiqueta) {
   const numero = Number(value);
   if (!Number.isInteger(numero) || numero < 1) {
@@ -98,6 +91,11 @@ function datosObito(input, { exigirFechaFallecimiento }) {
     throw fail(400, 'Estado civil inválido.');
   }
 
+  const tipoDocumento = texto(fallecidoIn.tipoDocumento, 30);
+  if (tipoDocumento && !TIPOS_DOCUMENTO_FALLECIDO.includes(tipoDocumento)) {
+    throw fail(400, 'Tipo de documento inválido.');
+  }
+
   const fallecimientoIn = input.fallecimiento || {};
   const fechaFallecimiento = fallecimientoIn.fecha
     ? fecha(fallecimientoIn.fecha, 'la fecha de fallecimiento')
@@ -115,6 +113,8 @@ function datosObito(input, { exigirFechaFallecimiento }) {
     fallecido: {
       apellido,
       nombre,
+      tipoDocumento,
+      numeroDocumento: texto(normalizarDocumento(fallecidoIn.numeroDocumento), 30),
       domicilio: texto(fallecidoIn.domicilio),
       nacionalidad: texto(fallecidoIn.nacionalidad, 60),
       edad: texto(fallecidoIn.edad, 30),
@@ -142,6 +142,28 @@ function efectoEspacios(tipo, desde, hacia) {
   if (desde && desde.tipo && (tipo === 'TRASLADO' || tipo === 'EXHUMACION')) efecto.push({ tipo: desde.tipo, delta: 1 });
   if (hacia && hacia.tipo && (tipo === 'INHUMACION' || tipo === 'TRASLADO')) efecto.push({ tipo: hacia.tipo, delta: -1 });
   return efecto;
+}
+
+// Espacios que quien carga una observación o una entrada libre suma (delta positivo) o resta (negativo).
+function modificacionesEspacios(payload, tipo) {
+  const lista = payload.modificacionesEspacios;
+  if (lista === undefined || lista === null) return [];
+  if (!Array.isArray(lista)) throw fail(400, 'Las modificaciones de espacios no son válidas.');
+  if (lista.length && !TIPOS_CON_MODIFICACION_ESPACIOS.includes(tipo)) {
+    throw fail(400, 'Solo las observaciones y las entradas libres pueden modificar los espacios a mano.');
+  }
+  const vistos = new Set();
+  return lista.map((item) => {
+    const tipoEspacio = item && texto(item.tipo, 30);
+    if (!TIPOS_UBICACION.includes(tipoEspacio)) throw fail(400, 'Elegí el tipo de sepultura en cada modificación de espacios.');
+    if (vistos.has(tipoEspacio)) throw fail(400, 'Hay un tipo de sepultura repetido en las modificaciones de espacios.');
+    vistos.add(tipoEspacio);
+    const { delta } = item;
+    if (!Number.isInteger(delta) || delta === 0 || Math.abs(delta) > MAX_MODIFICACION_ESPACIOS) {
+      throw fail(400, `La cantidad de cada modificación de espacios debe ser un número entero entre 1 y ${MAX_MODIFICACION_ESPACIOS}.`);
+    }
+    return { tipo: tipoEspacio, delta };
+  });
 }
 
 function camposDeEstado({ estado, ubicacionActual, destinoExternoActual }) {
@@ -179,32 +201,44 @@ async function verificarDuplicados(datos, { confirmarPosibleDuplicado }) {
   if (confirmarPosibleDuplicado) return;
   const apellidoNorm = normalizar(datos.fallecido.apellido);
   const primerNombre = normalizar(datos.fallecido.nombre).split(' ')[0];
-  const similares = await ObitoCementerio.find({
+  const coincidencias = [{
     apellidoNormalizado: apellidoNorm,
     busquedaNormalizada: new RegExp(`^${escapeRegex(`${apellidoNorm} ${primerNombre}`)}`),
-  }).select('numeroOrden foja fallecido estado').limit(5).lean();
+  }];
+  const { numeroDocumento } = datos.fallecido;
+  if (numeroDocumento) coincidencias.push({ 'fallecido.numeroDocumento': numeroDocumento });
+  const similares = await ObitoCementerio.find({ $or: coincidencias }).select('numeroOrden foja fallecido estado').limit(5).lean();
 
   if (similares.length) {
     throw fail(
       409,
-      'Ya hay óbitos registrados con un apellido y nombre parecidos. Revisá que no sea el mismo antes de continuar.',
+      'Ya hay óbitos registrados con el mismo documento o con un apellido y nombre parecidos. Revisá que no sea el mismo antes de continuar.',
       { code: 'POSIBLE_DUPLICADO', candidatos: similares.map(resumenObito) },
     );
   }
 }
 
+// El documento va al final: la detección de duplicados compara desde el comienzo del texto.
+function camposBusqueda({ apellido, nombre, numeroDocumento }) {
+  return {
+    apellidoNormalizado: normalizar(apellido),
+    busquedaNormalizada: normalizar([apellido, nombre, numeroDocumento].filter(Boolean).join(' ')),
+  };
+}
+
 async function crearObito(datos, extra, usuario) {
-  const apellidoNormalizado = normalizar(datos.fallecido.apellido);
   try {
     return await ObitoCementerio.create({
       ...datos,
       ...extra,
-      apellidoNormalizado,
-      busquedaNormalizada: `${apellidoNormalizado} ${normalizar(datos.fallecido.nombre)}`,
+      ...camposBusqueda(datos.fallecido),
       creadoPorUsuarioId: usuario && usuario._id,
     });
   } catch (error) {
     if (error && error.code === 11000) {
+      if (error.keyPattern && error.keyPattern.declaracionId) {
+        throw fail(409, 'La declaración elegida ya está vinculada a otro óbito del libro.');
+      }
       throw fail(409, `El Nº de orden ${datos.numeroOrden} ya está registrado.`, { code: 'NUMERO_ORDEN_DUPLICADO' });
     }
     throw error;
@@ -212,9 +246,59 @@ async function crearObito(datos, extra, usuario) {
 }
 
 // ---------- Movimientos ----------
+const diaArgentina = (valor) => valor.toLocaleDateString('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' });
+
+// Un traslado o una exhumación parten de la ubicación actual: no pueden ser anteriores al movimiento que la definió.
+async function verificarOrdenDeFechas(obitoId, fechaMovimiento) {
+  const ultimo = await MovimientoCementerio.findOne({ obitoId, tipo: { $ne: 'OBSERVACION' } })
+    .sort({ fecha: -1 })
+    .select('tipo fecha')
+    .lean();
+  if (!ultimo || diaArgentina(fechaMovimiento) >= diaArgentina(ultimo.fecha)) return;
+  const nombre = { INHUMACION: 'a la inhumación', TRASLADO: 'al último traslado', EXHUMACION: 'a la exhumación' }[ultimo.tipo];
+  const [anio, mes, dia] = diaArgentina(ultimo.fecha).split('-');
+  throw fail(400, `La fecha no puede ser anterior ${nombre} (${dia}/${mes}/${anio}).`);
+}
+
+// La fecha de una entrada libre es texto. Si se reconoce como día/mes/año ordena y filtra por ella;
+// si no, por el día en que se cargó.
+function fechaDeTextoLibre(value) {
+  const partes = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(value || '');
+  if (!partes) return new Date();
+  const [, dia, mes, anio] = partes.map(Number);
+  const resultado = new Date(Date.UTC(anio, mes - 1, dia, 15));
+  return resultado.getUTCMonth() === mes - 1 && resultado.getUTCDate() === dia ? resultado : new Date();
+}
+
+// Guarda lo que se haya escrito, sin validar: no da de alta un óbito y solo mueve los espacios que se indiquen a mano.
+async function registrarEntradaLibre(payload, modificaciones, usuario) {
+  const entrada = payload.libre && typeof payload.libre === 'object' ? payload.libre : {};
+  const libre = {};
+  ENTRADA_LIBRE_CAMPOS.forEach((campo) => {
+    const valor = texto(entrada[campo]);
+    if (valor) libre[campo] = valor;
+  });
+  const observaciones = texto(payload.observaciones, 1000);
+  if (!Object.keys(libre).length && !observaciones) {
+    throw fail(400, 'Completá al menos un dato antes de guardar la entrada.');
+  }
+  const movimiento = await MovimientoCementerio.create({
+    tipo: 'LIBRE',
+    fecha: fechaDeTextoLibre(libre.fecha),
+    libre,
+    libreBusqueda: normalizar([...Object.values(libre), observaciones].filter(Boolean).join(' ')),
+    observaciones,
+    efectoEspacios: modificaciones,
+    registradoPorUsuarioId: usuario._id,
+  });
+  return { obito: null, movimiento };
+}
+
 exports.registrarMovimiento = async function (payload = {}, usuario) {
   const tipo = (texto(payload.tipo, 20) || '').toUpperCase();
   if (!TIPOS_MOVIMIENTO.includes(tipo)) throw fail(400, 'Tipo de movimiento inválido.');
+  const modificaciones = modificacionesEspacios(payload, tipo);
+  if (tipo === 'LIBRE') return registrarEntradaLibre(payload, modificaciones, usuario);
 
   const observaciones = texto(payload.observaciones, 1000);
   const fechaMovimiento = tipo === 'OBSERVACION' && !payload.fecha
@@ -227,9 +311,11 @@ exports.registrarMovimiento = async function (payload = {}, usuario) {
     if (payload.obitoId) throw fail(400, 'La inhumación da de alta un óbito nuevo; no se puede asociar a uno existente.');
     const datos = datosObito(payload.obito, { exigirFechaFallecimiento: true });
     const hacia = ubicacion(payload.ubicacionHacia, { requerida: true, etiqueta: 'de la sepultura' });
+    const declaracionId = payload.declaracionId ? await Declaraciones.validarDisponible(payload.declaracionId) : undefined;
     await verificarDuplicados(datos, { confirmarPosibleDuplicado });
 
     const obito = await crearObito(datos, {
+      declaracionId,
       origen: 'INHUMACION',
       estado: 'INHUMADO',
       ubicacionActual: hacia,
@@ -305,6 +391,7 @@ exports.registrarMovimiento = async function (payload = {}, usuario) {
   } else if (tipo === 'OBSERVACION' && !observaciones) {
     throw fail(400, 'Escribí la observación.');
   }
+  if (siguiente && obitoExistente) await verificarOrdenDeFechas(obitoExistente._id, fechaMovimiento);
 
   const datosMovimiento = {
     tipo,
@@ -312,7 +399,7 @@ exports.registrarMovimiento = async function (payload = {}, usuario) {
     ubicacionDesde,
     ubicacionHacia,
     destinoExterno,
-    efectoEspacios: efectoEspacios(tipo, ubicacionDesde, ubicacionHacia),
+    efectoEspacios: tipo === 'OBSERVACION' ? modificaciones : efectoEspacios(tipo, ubicacionDesde, ubicacionHacia),
     observaciones,
     registradoPorUsuarioId: usuario._id,
   };
@@ -385,11 +472,9 @@ exports.actualizarObito = async function (id, payload = {}, usuario) {
     }
   }
 
-  const apellidoNormalizado = normalizar(datos.fallecido.apellido);
   obito.set({
     ...datos,
-    apellidoNormalizado,
-    busquedaNormalizada: `${apellidoNormalizado} ${normalizar(datos.fallecido.nombre)}`,
+    ...camposBusqueda(datos.fallecido),
     ultimaEdicion: { usuarioId: usuario && usuario._id, fecha: new Date() },
   });
   try {
@@ -447,7 +532,7 @@ exports.emitirConstancias = async function (ids, usuario) {
 
   const movimientos = await MovimientoCementerio.find({ _id: { $in: unicos } }).lean();
   if (movimientos.length !== unicos.length) throw fail(404, 'Alguno de los movimientos indicados no existe.');
-  if (movimientos.some((item) => item.tipo === 'OBSERVACION')) {
+  if (movimientos.some((item) => TIPOS_SIN_CONSTANCIA.includes(item.tipo))) {
     throw fail(400, 'Las observaciones no generan constancia.');
   }
   const porId = new Map(movimientos.map((item) => [String(item._id), item]));
@@ -455,13 +540,25 @@ exports.emitirConstancias = async function (ids, usuario) {
   const constancias = [];
   for (const id of unicos) {
     const { movimiento, reimpresion } = await asegurarNumeroConstancia(porId.get(id), usuario);
+    const datosConstancia = { numero: movimiento.constanciaNumero, emitidaEn: movimiento.constanciaEmitidaEn, reimpresion };
+
+    // Una entrada libre no tiene óbito ni historial: su constancia sale solo de lo que se escribió.
+    if (movimiento.tipo === 'LIBRE') {
+      const autor = await User.findById(movimiento.registradoPorUsuarioId).select('username').lean();
+      constancias.push({
+        ...datosConstancia,
+        movimiento: { ...movimiento, registradoPor: autor ? autor.username : null },
+        obito: null,
+        historial: [],
+      });
+      continue;
+    }
+
     const { movimientos: historialDesc, ...obito } = await exports.obtenerObito(movimiento.obitoId);
     const historial = [...historialDesc].reverse();
     const propio = historial.find((item) => String(item._id) === String(movimiento._id));
     constancias.push({
-      numero: movimiento.constanciaNumero,
-      emitidaEn: movimiento.constanciaEmitidaEn,
-      reimpresion,
+      ...datosConstancia,
       movimiento: { ...movimiento, registradoPor: propio ? propio.registradoPor : null },
       obito,
       historial,
@@ -486,6 +583,8 @@ function filtroObitos(query, prefijo = '') {
   normalizar(query.search).split(' ').filter(Boolean).forEach((token) => {
     const alternativas = [{ [campo('busquedaNormalizada')]: new RegExp(escapeRegex(token)) }];
     if (/^\d+$/.test(token)) alternativas.push({ [campo('numeroOrden')]: Number(token) });
+    // Documento escrito con puntos: se guarda sin ellos.
+    if (/^\d{1,3}(\.\d{3})+$/.test(token)) alternativas.push({ [campo('fallecido.numeroDocumento')]: normalizarDocumento(token) });
     condiciones.push({ $or: alternativas });
   });
   if (condiciones.length) filtro.$and = condiciones;
@@ -537,6 +636,7 @@ exports.obtenerObito = async function (id) {
 
   return {
     ...obito,
+    declaracion: await Declaraciones.resumen(obito.declaracionId),
     movimientos: movimientos.map((item) => ({
       ...item,
       registradoPor: nombres.get(String(item.registradoPorUsuarioId)) || null,
@@ -566,7 +666,25 @@ exports.listarMovimientos = async function (query = {}) {
   const resultado = await MovimientoCementerio.aggregate([
     { $match: filtroMovimiento },
     { $lookup: { from: ObitoCementerio.collection.name, localField: 'obitoId', foreignField: '_id', as: 'obito' } },
-    { $unwind: '$obito' },
+    { $unwind: { path: '$obito', preserveNullAndEmptyArrays: true } },
+    { $match: { $or: [{ tipo: 'LIBRE' }, { obito: { $exists: true } }] } },
+    // Una entrada libre no tiene óbito: se arma uno con lo que se escribió para buscarla y listarla igual que al resto.
+    {
+      $addFields: {
+        obito: {
+          $cond: [
+            { $eq: ['$tipo', 'LIBRE'] },
+            {
+              numeroOrden: '$libre.numeroOrden',
+              foja: '$libre.foja',
+              fallecido: { apellido: '$libre.apellido', nombre: '$libre.nombre' },
+              busquedaNormalizada: '$libreBusqueda',
+            },
+            '$obito',
+          ],
+        },
+      },
+    },
     { $match: filtroObitos(query, 'obito.') },
     { $lookup: { from: User.collection.name, localField: 'registradoPorUsuarioId', foreignField: '_id', as: 'usuario' } },
     { $sort: { fecha: -1, createdAt: -1, _id: -1 } },
@@ -584,6 +702,8 @@ exports.listarMovimientos = async function (query = {}) {
               ubicacionHacia: 1,
               destinoExterno: 1,
               observaciones: 1,
+              libre: 1,
+              efectoEspacios: 1,
               altaPorRelevamiento: 1,
               createdAt: 1,
               registradoPor: { $arrayElemAt: ['$usuario.username', 0] },

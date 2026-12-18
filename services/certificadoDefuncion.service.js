@@ -18,9 +18,23 @@ exports.create = async function (formData) {
   }
 };
 
-// `findOneAndUpdate` no corre los validadores del esquema: al editar se validan los datos del responsable acá.
-exports.validarResponsableObito = function (responsableObito) {
-  const error = new CertificadoDefuncion({ responsableObito }).validateSync(['responsableObito']);
+// Lo único que carga la funeraria. El resto (precio, período, revisión) lo define el servidor.
+const CAMPOS_EDITABLES = ['responsableObito', 'obito', 'tipoSepultura', 'condicionPago'];
+
+exports.camposEditables = function (datos) {
+  const campos = {};
+  CAMPOS_EDITABLES.forEach((campo) => {
+    if (datos && datos[campo] !== undefined) campos[campo] = datos[campo];
+  });
+  return campos;
+};
+
+// `findOneAndUpdate` no corre los validadores del esquema, y en el alta hay que validar antes de subir archivos:
+// por eso los campos recibidos se validan acá. Con `completo` (alta) también se controla que no falte ninguno.
+exports.validarCampos = function (campos, { completo = false } = {}) {
+  if (completo && !campos.obito) throw new Error('Faltan los datos del fallecido.');
+  if (completo && !campos.responsableObito) throw new Error('Faltan los datos del responsable del óbito.');
+  const error = new CertificadoDefuncion(campos).validateSync(completo ? CAMPOS_EDITABLES : Object.keys(campos));
   if (error) {
     const mensajes = Object.values(error.errors).map((e) => (e.reason && e.reason.message) || e.message);
     throw new Error(mensajes.join(' '));

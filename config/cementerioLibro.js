@@ -2,7 +2,18 @@
 // Mantener en sync con Redeterminacion-front/config/cementerioLibro.js.
 const { TIPOS_SEPULTURA_KEYS } = require("./cementerioSepulturas");
 
-exports.TIPOS_MOVIMIENTO = ["INHUMACION", "TRASLADO", "EXHUMACION", "OBSERVACION"];
+exports.TIPOS_MOVIMIENTO = ["INHUMACION", "TRASLADO", "EXHUMACION", "OBSERVACION", "LIBRE"];
+
+// Los mismos tipos que ofrece la declaración de la funeraria.
+exports.TIPOS_DOCUMENTO_FALLECIDO = ["DNI", "Pasaporte", "Otro"];
+
+// Las observaciones no generan constancia.
+exports.TIPOS_SIN_CONSTANCIA = ["OBSERVACION"];
+
+// Movimientos en los que quien carga indica a mano cuántos espacios suma o resta de cada tipo.
+// En el resto, el efecto sale de las ubicaciones del movimiento.
+exports.TIPOS_CON_MODIFICACION_ESPACIOS = ["OBSERVACION", "LIBRE"];
+exports.MAX_MODIFICACION_ESPACIOS = 999;
 
 // La ubicación usa los mismos tipos que las sepulturas con precio y cupos (la fila va dentro del tipo).
 exports.TIPOS_UBICACION = TIPOS_SEPULTURA_KEYS;
@@ -16,6 +27,16 @@ exports.ESTADOS_CIVILES = ["soltero", "casado", "viudo", "divorciado", "union_co
 exports.UBICACION_CAMPOS = [
   "clase", "numero", "manzana", "lote", "cuadra",
   "letra", "seccion", "sector", "placa", "ataud", "catreTablon",
+];
+
+// Entrada libre (a prueba): todos los datos del libro como texto, sin validar ni crear un óbito.
+// Sirve para ver qué carga el personal y detectar usos que los demás movimientos no cubren.
+exports.ENTRADA_LIBRE_CAMPOS = [
+  "movimiento", "fecha", "numeroOrden", "foja", "libretaNumero",
+  "apellido", "nombre", "documento", "domicilio", "nacionalidad", "edad", "estadoCivil",
+  "fechaFallecimiento", "registroCivilActa", "causa", "facultativo",
+  "familiarNombre", "familiarDomicilio", "familiarTelefono",
+  "ubicacionTipo", ...exports.UBICACION_CAMPOS, "origenDestino",
 ];
 
 // Espacios disponibles por tipo antes de cualquier ajuste manual.

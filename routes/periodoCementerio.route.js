@@ -10,5 +10,8 @@ router.post('/:id/confirmar', Controller.confirm);
 router.put('/:periodoId/fallecidos/:fallecidoId/revision', Controller.reviewIndividual);
 router.put('/:periodoId/revision-pago-mensual', Controller.reviewMonthly);
 router.put('/:id/resolver', Controller.resolve);
+router.put('/:periodoId/fallecidos/:fallecidoId/comprobante', Controller.correctIndividual);
+router.put('/:periodoId/comprobante-mensual', Controller.correctMonthly);
+router.post('/:periodoId/reenviar', Controller.resend);
 
 module.exports = router;

@@ -4,9 +4,26 @@ const PeriodoCementerio = require('../models/periodoCementerio.model');
 const PeriodoService = require('../services/periodoCementerio.service');
 const AuthService = require('../services/cementerioAuth.service');
 const StorageService = require('../services/cementerioStorage.service');
+const DeclaracionesService = require('../services/cementerioDeclaraciones.service');
 const CuposService = require('../services/cementerioCupos.service');
 const FunerariaService = require('../services/cementerioFuneraria.service');
+const { PRECIOS_SEPULTURA } = require('../config/cementerioSepulturas');
 
+const DOCUMENTOS_OBLIGATORIOS = {
+  certificadoDefuncion: 'el certificado de defunción',
+  comprobantePagoTasa: 'el comprobante de pago o de exención',
+};
+
+// Devuelve los archivos listos para subir; falla si falta alguno o no es PDF o imagen.
+function archivosObligatorios(documentos) {
+  return Object.keys(DOCUMENTOS_OBLIGATORIOS).map((nombre) => {
+    const contenido = documentos && documentos[nombre] && documentos[nombre].contenido;
+    if (!contenido || !contenido.data) throw new Error(`Falta adjuntar ${DOCUMENTOS_OBLIGATORIOS[nombre]}.`);
+    const archivo = { nombre, contentType: contenido.contentType, data: contenido.data };
+    StorageService.validarArchivo(archivo);
+    return archivo;
+  });
+}
 
 exports.getCupos = async function (req, res) {
   try {
@@ -37,9 +54,8 @@ exports.add = async function (req, res) {
   try {
     const user = await AuthService.getUser(req);
     AuthService.requirePermission(user, 'cementerio.update');
-    const documentos = req.body && req.body.certificado && req.body.certificado.documentos || {};
-    const formData = req.body && req.body.certificado || {};
-    const funerariaId = AuthService.resolveFunerariaId(user, formData.funerariaId);
+    const recibido = req.body && req.body.certificado || {};
+    const funerariaId = AuthService.resolveFunerariaId(user, recibido.funerariaId);
 
     const funeraria = await FunerariaService.obtener(funerariaId);
     const faltantes = FunerariaService.camposFaltantes(funeraria);
@@ -51,6 +67,11 @@ exports.add = async function (req, res) {
       });
     }
 
+    // Todo se valida antes de subir archivos: si algo falla no quedan huérfanos en S3.
+    const formData = Service.camposEditables(recibido);
+    Service.validarCampos(formData, { completo: true });
+    const archivos = archivosObligatorios(recibido.documentos);
+
     const periodo = await PeriodoService.getOrCreateOpenPeriod(funerariaId);
     if (periodo.estado !== 'ABIERTO') return res.status(409).json({ message: 'No hay un período abierto para la funeraria.' });
 
@@ -58,6 +79,7 @@ exports.add = async function (req, res) {
       return res.status(409).json({ message: 'No quedan cupos disponibles para el tipo de sepultura seleccionado.' });
     }
 
+    formData.precioAplicado = PRECIOS_SEPULTURA[formData.tipoSepultura];
     formData.funerariaId = funerariaId;
     formData.periodoId = periodo._id;
     formData.creadoPorUsuarioId = user._id;
@@ -65,16 +87,9 @@ exports.add = async function (req, res) {
     formData.estadoRevisionPago = 'PENDIENTE';
     formData.documentos = { documentos: [] };
 
-    for (const nombreDocumento of Object.keys(documentos)) {
-      const documento = documentos[nombreDocumento];
-      if (!documento || !documento.contenido) continue;
-      const url = await StorageService.uploadBase64({
-        folder: `cementerio/fallecidos/${periodo._id}`,
-        nombre: documento.nombreDocumento || nombreDocumento,
-        contentType: documento.contenido.contentType,
-        data: documento.contenido.data,
-      });
-      formData.documentos.documentos.push({ nombreDocumento, url });
+    for (const archivo of archivos) {
+      const url = await StorageService.uploadBase64({ folder: `cementerio/fallecidos/${periodo._id}`, ...archivo });
+      formData.documentos.documentos.push({ nombreDocumento: archivo.nombre, url });
     }
 
     const created = await Service.create(formData);
@@ -89,7 +104,7 @@ exports.update = async (req, res) => {
     const user = await AuthService.getUser(req);
     AuthService.requirePermission(user, 'cementerio.update');
     const { id } = req.params;
-    const payload = req.body && (req.body.certificado || req.body);
+    const payload = Service.camposEditables(req.body && (req.body.certificado || req.body));
     const current = await CertificadoDefuncion.findById(id);
     if (!current) return res.status(404).json({ error: 'Documento no encontrado' });
     AuthService.ensureFunerariaAccess(user, current.funerariaId);
@@ -97,15 +112,14 @@ exports.update = async (req, res) => {
     if (!periodo || periodo.estado !== 'ABIERTO') {
       return res.status(409).json({ message: 'El período está cerrado y no admite modificaciones.' });
     }
-    if (payload.tipoSepultura && payload.tipoSepultura !== String(current.tipoSepultura)
-      && await CuposService.isAgotado(payload.tipoSepultura)) {
-      return res.status(409).json({ message: 'No quedan cupos disponibles para el tipo de sepultura seleccionado.' });
+    Service.validarCampos(payload);
+    if (payload.tipoSepultura && payload.tipoSepultura !== String(current.tipoSepultura)) {
+      if (await CuposService.isAgotado(payload.tipoSepultura)) {
+        return res.status(409).json({ message: 'No quedan cupos disponibles para el tipo de sepultura seleccionado.' });
+      }
+      // Si el tipo no cambia se conserva el precio con el que se declaró.
+      payload.precioAplicado = PRECIOS_SEPULTURA[payload.tipoSepultura];
     }
-    delete payload.funerariaId;
-    delete payload.periodoId;
-    delete payload.estadoRevisionPago;
-    delete payload.documentos;
-    if (payload.responsableObito !== undefined) Service.validarResponsableObito(payload.responsableObito);
     payload.modificadoPorUsuarioId = user._id;
     const updated = await Service.update(id, payload);
     if (!updated) return res.status(404).json({ error: 'Documento no encontrado' });
@@ -139,6 +153,9 @@ exports.delete = async function (req, res) {
     AuthService.ensureFunerariaAccess(user, item.funerariaId);
     const periodo = await PeriodoCementerio.findById(item.periodoId);
     if (!periodo || periodo.estado !== 'ABIERTO') return res.status(409).json({ message: 'El período está cerrado.' });
+    if (await DeclaracionesService.obitoVinculado(id)) {
+      return res.status(409).json({ message: 'No se puede eliminar: el cementerio ya registró la inhumación de este fallecido.' });
+    }
     await CertificadoDefuncion.findByIdAndDelete(id);
     return res.status(200).json({ message: 'CertificadoDefuncion eliminado.' });
   } catch (e) {

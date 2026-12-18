@@ -1,5 +1,6 @@
 const Service = require('../services/cementerioLibro.service');
 const Espacios = require('../services/cementerioEspacios.service');
+const Declaraciones = require('../services/cementerioDeclaraciones.service');
 
 function responderError(res, error) {
   if (error && error.name === 'ValidationError') {
@@ -50,6 +51,14 @@ exports.emitirConstancias = async function (req, res) {
   try {
     const data = await Service.emitirConstancias(req.body && req.body.ids, req.currentUser);
     return res.status(200).json({ data });
+  } catch (error) {
+    return responderError(res, error);
+  }
+};
+
+exports.buscarDeclaraciones = async function (req, res) {
+  try {
+    return res.status(200).json({ data: await Declaraciones.buscarDisponibles(req.query) });
   } catch (error) {
     return responderError(res, error);
   }
