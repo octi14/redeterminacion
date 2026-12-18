@@ -1,7 +1,7 @@
 const User = require("../models/user.model");
 const RbacRole = require("../models/rbacRole.model");
 const UserRole = require("../models/userRole.model");
-const { LEGACY_ROLE_PERMISSIONS } = require("../config/permissions");
+const { LEGACY_ROLE_PERMISSIONS, IMPLIED_PERMISSIONS } = require("../config/permissions");
 
 const LEGACY_COLLECTIONS = {
   roles: "experimental_roles",
@@ -53,6 +53,12 @@ function legacyPermissionsFor(admin) {
   return LEGACY_ROLE_PERMISSIONS[admin] || [];
 }
 
+// Agrega los permisos incluidos por otros (por ejemplo boletas.admin incluye boletas.manage).
+function withImplied(permissions) {
+  const implied = permissions.flatMap((permission) => IMPLIED_PERMISSIONS[permission] || []);
+  return unique([...permissions, ...implied]);
+}
+
 function can(permissions, permission) {
   return permissions.includes("*") || permissions.includes(permission);
 }
@@ -85,7 +91,7 @@ exports.resolveForUser = async function (user) {
       permissions: role.permissions,
     })),
     roleKeys: assignedRoles.map((role) => role.key),
-    permissions: unique([...legacyPermissions, ...permissions]),
+    permissions: withImplied(unique([...legacyPermissions, ...permissions])),
     legacyAdmin: user.admin,
     source: assignedRoles.length ? "rbac+legacy" : "legacy",
   };

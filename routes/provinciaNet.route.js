@@ -27,7 +27,7 @@ router.get(
 );
 router.get(
   "/urbana/importaciones/:importId/original",
-  requirePagoUrbanaAdmin,
+  requirePagoUrbanaAdmin.admin,
   Controller.archivoOriginalUrbana
 );
 router.get(
@@ -37,7 +37,7 @@ router.get(
 );
 router.put(
   "/urbana/periodos/estado",
-  requirePagoUrbanaAdmin,
+  requirePagoUrbanaAdmin.admin,
   Controller.cambiarEstadoPeriodoUrbana
 );
 router.post(

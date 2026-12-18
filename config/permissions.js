@@ -57,7 +57,11 @@ const PERMISSIONS = {
   ACTIVITIES_READ: "activities.read",
   SYSTEM_CONFIG_ADMIN: "system.config.admin",
 
+  // Gestion diaria de boletas: importar, analizar, publicar y programar.
   BOLETAS_MANAGE: "boletas.manage",
+  // Todo lo anterior y ademas: habilitar/deshabilitar periodos y cargas, cambiar la
+  // configuracion (switches publicos, guardado de original) y descargar el archivo original.
+  BOLETAS_ADMIN: "boletas.admin",
 
   MODERNIZACION_READ: "modernizacion.read",
   MODERNIZACION_UPDATE: "modernizacion.update",
@@ -75,7 +79,13 @@ const LEGACY_ROLE_PERMISSIONS = {
   ],
 };
 
+// Permisos que incluyen a otros: quien tiene la clave tambien tiene los de la lista.
+const IMPLIED_PERMISSIONS = {
+  "boletas.admin": ["boletas.manage"],
+};
+
 module.exports = {
   PERMISSIONS,
   LEGACY_ROLE_PERMISSIONS,
+  IMPLIED_PERMISSIONS,
 };

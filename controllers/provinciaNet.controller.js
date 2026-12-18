@@ -74,7 +74,8 @@ exports.configuracion = async function configuracion(_req, res) {
 
 exports.actualizarConfiguracion = async function actualizarConfiguracion(req, res) {
   try {
-    if (!(await usuarioPrivilegiado(req))) {
+    // Cambiar la configuracion (pago publico, guardado de original) exige boletas.admin.
+    if (!(await RbacService.requestHasPermission(req, "boletas.admin"))) {
       return res.status(403).json({ message: "No tenés permisos para esta acción." });
     }
     const data = {};

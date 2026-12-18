@@ -178,6 +178,12 @@ const roles = [
     permissions: ["boletas.manage"],
   },
   {
+    key: "boletas_admin",
+    name: "Boletas Admin",
+    description: "Gestion de boletas y ademas: periodos, configuracion y archivo original.",
+    permissions: ["boletas.manage", "boletas.admin"],
+  },
+  {
     key: "gustavociriaco",
     name: "Gustavo Ciriaco",
     description: "Acceso de lectura a todos los modulos operativos, con gestion completa de modernizacion, obras e indices.",

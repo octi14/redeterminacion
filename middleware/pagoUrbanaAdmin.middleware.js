@@ -8,10 +8,10 @@ function cleanupArchivoTemporal(req) {
   req.archivoTemporal = null;
 }
 
-// Administracion de boletas urbanas y pago online: exige el permiso boletas.manage.
-// No se reemplaza por RbacService.requirePermission porque, al rechazar, hay que
-// borrar el XLSX temporal que xlsxTemporal ya dejo en disco.
-module.exports = async function requirePagoUrbanaAdmin(req, res, next) {
+// Administracion de boletas urbanas y pago online. No se reemplaza por
+// RbacService.requirePermission porque, al rechazar, hay que borrar el XLSX temporal
+// que xlsxTemporal ya dejo en disco.
+const crear = (permission) => async function requirePagoUrbanaAdmin(req, res, next) {
   const fail = (status, body) => {
     cleanupArchivoTemporal(req);
     return res.status(status).json(body);
@@ -19,10 +19,10 @@ module.exports = async function requirePagoUrbanaAdmin(req, res, next) {
 
   try {
     const { user, access } = await RbacService.getCurrentUserContext(req);
-    if (!RbacService.can(access.permissions, "boletas.manage")) {
+    if (!RbacService.can(access.permissions, permission)) {
       return fail(403, {
         message: "Esta operación requiere permisos de boletas.",
-        permission: "boletas.manage",
+        permission,
       });
     }
 
@@ -35,3 +35,7 @@ module.exports = async function requirePagoUrbanaAdmin(req, res, next) {
     return fail(500, { message: "No se pudieron verificar los permisos." });
   }
 };
+
+// Gestion diaria: boletas.manage. Periodos y archivo original: boletas.admin.
+module.exports = crear("boletas.manage");
+module.exports.admin = crear("boletas.admin");
