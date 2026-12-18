@@ -34,16 +34,36 @@ const TasaAutomotorRoute = require('../routes/tasaAutomotor.route');
 const TasaUrbanaRoute = require('../routes/tasaUrbana.route');
 const TasaCatalogoRoute = require('../routes/tasaCatalogo.route');
 const RbacRoute = require('../routes/rbac.route');
-
+const ProvinciaNetRoute = require('../routes/provinciaNet.route');
 
 
 const app = express();
 
 app.use(cors());
 
-// Configurar express.json() con un límite de 100 MB para datos analizados
-app.use(express.json({ limit: '100mb' }));
-app.use(express.urlencoded({ extended: true }));
+// El proxy de subida y el import XLSX envían binario crudo: no parsear JSON en esas rutas.
+app.use((req, res, next) => {
+  if (
+    req.method === "POST" &&
+    (req.path === "/habilitaciones/upload-proxy" ||
+      req.path === "/pagos/provincia-net/urbana/importar" ||
+      req.path.startsWith("/tasas/importaciones/"))
+  ) {
+    return next();
+  }
+  return express.json({ limit: "100mb" })(req, res, next);
+});
+app.use((req, res, next) => {
+  if (
+    req.method === "POST" &&
+    (req.path === "/habilitaciones/upload-proxy" ||
+      req.path === "/pagos/provincia-net/urbana/importar" ||
+      req.path.startsWith("/tasas/importaciones/"))
+  ) {
+    return next();
+  }
+  return express.urlencoded({ extended: true })(req, res, next);
+});
 
 // Agregar el middleware para JWT
 app.use(jwt());
@@ -94,7 +114,8 @@ app.use("/vehiculos", VehiculoRoute);
 app.use("/tasas/importaciones", TasaImportacionRoute);
 app.use("/tasas/tipos", TasaCatalogoRoute);
 app.use("/tasas/automotores", TasaAutomotorRoute);
-app.use("/tasas/urbanas", TasaUrbanaRoute);
+app.use("/tasas/urbana", TasaUrbanaRoute);
+app.use("/pagos/provincia-net", ProvinciaNetRoute);
 app.use("/rbac", RbacRoute);
 app.use("/user-activities", userActivityRoute);
 app.use('/cementerio/certificadosDefuncion', CertificadoDefuncionRoute);

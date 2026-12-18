@@ -20,11 +20,11 @@ const TASAS = [
   },
   {
     codigo: "URBANA",
-    nombre: "Tasa Urbana",
-    descripcion: "Boletas asociadas a partidas inmobiliarias.",
+    nombre: "Tasas urbanas",
+    descripcion: "Boletas asociadas a la partida municipal.",
     identificador: "partida",
-    icono: "building",
-    formatos: ["urbana"],
+    icono: "buildings",
+    formatos: ["completo"],
     importacionHabilitada: true,
     tema: {
       principal: "#13875e",

@@ -2,7 +2,7 @@ const User = require('../models/user.model');
 const RbacService = require('./rbac.service');
 
 exports.getUser = async function (req) {
-  const userId = req.user && req.user.sub;
+  const userId = req.auth && req.auth.sub;
   if (!userId) {
     const error = new Error('Autenticacion requerida.');
     error.status = 401;

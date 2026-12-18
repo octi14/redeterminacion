@@ -3,7 +3,6 @@ const TasaAutomotorPdf = require("../services/tasaAutomotorPdf.service");
 const TasaBoletaDatos = require("../services/tasaBoletaDatos.service");
 const TasaImportacionService = require("../services/tasaImportacion.service");
 const RbacService = require("../services/rbac.service");
-const User = require("../models/user.model");
 
 const MAX_PERIODOS_POR_DESCARGA = 20;
 
@@ -28,11 +27,7 @@ function filtroPeriodos(periodos) {
 }
 
 async function usuarioPrivilegiado(req) {
-  if (!req.user || !req.user.sub) return false;
-  const user = await User.findById(req.user.sub).select("admin");
-  if (!user) return false;
-  const access = await RbacService.resolveForUser(user);
-  return access.permissions.includes("*") || access.permissions.includes("boletas.manage");
+  return RbacService.requestHasPermission(req, "boletas.manage");
 }
 
 async function puedeConsultarModulo(req) {

@@ -1,9 +1,15 @@
+const fs = require("fs");
+const path = require("path");
+const fontkit = require("@pdf-lib/fontkit");
 const bwipjs = require("bwip-js");
-const { PDFDocument, StandardFonts, rgb } = require("pdf-lib");
+const { PDFDocument, rgb } = require("pdf-lib");
 const TasaPdfTemplate = require("./tasaPdfTemplate.service");
+const { CONCEPTOS_URBANA } = require("./tasaBoletaDatos.service");
 
-const PAGE_WIDTH = 612;
+const COLUMN_WIDTH = 278;
 const BLACK = rgb(0.08, 0.12, 0.11);
+const FONT_REGULAR_PATH = path.join(__dirname, "..", "assets", "fonts", "DejaVuSansCondensed.ttf");
+const FONT_BOLD_PATH = path.join(__dirname, "..", "assets", "fonts", "DejaVuSansCondensed-Bold.ttf");
 
 function texto(value) {
   return value == null ? "" : String(value).trim();
@@ -26,44 +32,61 @@ function dinero(centavos) {
   }).format((centavos || 0) / 100)}`;
 }
 
+function dineroConcepto(centavos) {
+  return ((centavos || 0) / 100).toFixed(2);
+}
+
 function drawText(page, font, value, x, y, options = {}) {
-  const size = options.size || 8.5;
-  const original = texto(value);
-  let result = original;
+  const size = options.size || 9;
+  const maxWidth = options.maxWidth;
+  let result = texto(value);
   if (!result) return;
-  if (options.maxWidth) {
-    while (result.length > 1 && font.widthOfTextAtSize(result, size) > options.maxWidth) {
+  if (maxWidth) {
+    while (result.length > 1 && font.widthOfTextAtSize(result, size) > maxWidth) {
       result = result.slice(0, -1);
     }
-    if (result !== original) result = `${result.slice(0, -3)}...`;
+    if (result !== texto(value)) result = `${result.slice(0, -3)}...`;
   }
   page.drawText(result, { x, y, size, font, color: options.color || BLACK });
 }
 
-function drawRight(page, font, value, right, y, size = 8.5) {
+function drawRight(page, font, value, right, y, size = 9) {
   const result = texto(value);
-  drawText(page, font, result, right - font.widthOfTextAtSize(result, size), y, { size });
+  page.drawText(result, {
+    x: right - font.widthOfTextAtSize(result, size),
+    y,
+    size,
+    font,
+    color: BLACK,
+  });
 }
 
-function wrapLines(font, value, size, maxWidth, maxLines) {
-  const words = texto(value).replace(/\|/g, " ").split(/\s+/).filter(Boolean);
+function wrapLines(font, value, size, maxWidth) {
+  const paragraphs = String(value || "").split("|").map((item) => item.trim()).filter(Boolean);
   const lines = [];
-  for (const word of words) {
-    const candidate = lines.length ? `${lines[lines.length - 1]} ${word}` : word;
-    if (!lines.length || font.widthOfTextAtSize(candidate, size) > maxWidth) {
-      if (lines.length >= maxLines) break;
-      lines.push(word);
-    } else {
-      lines[lines.length - 1] = candidate;
+  for (const paragraph of paragraphs) {
+    const words = paragraph.split(/\s+/);
+    let current = "";
+    for (const word of words) {
+      const next = current ? `${current} ${word}` : word;
+      if (font.widthOfTextAtSize(next, size) > maxWidth && current) {
+        lines.push(current);
+        current = word;
+      } else {
+        current = next;
+      }
     }
+    if (current) lines.push(current);
   }
   return lines;
 }
 
 async function barcodePng(value) {
+  const text = texto(value);
+  if (!text) return null;
   return bwipjs.toBuffer({
     bcid: "code128",
-    text: texto(value),
+    text,
     scale: 2,
     height: 10,
     includetext: false,
@@ -71,73 +94,113 @@ async function barcodePng(value) {
   });
 }
 
+function conceptosDe(boleta) {
+  const byIndex = new Map((boleta.conceptosCompactos || []).map(([codigo, importe]) => [codigo, importe]));
+  return CONCEPTOS_URBANA.map((nombre, index) => ({
+    nombre,
+    importeCentavos: byIndex.has(index) ? byIndex.get(index) : 0,
+  }));
+}
+
 function drawHeader(page, regular, bold, boleta) {
-  drawText(page, bold, boleta.mensajeDeuda, 190, 884, { size: 9, maxWidth: 390 });
-  drawText(page, bold, "Contribuyente:", 28, 870);
-  drawText(page, regular, boleta.contribuyente.nombre, 92, 870, { maxWidth: 190 });
-  drawText(page, bold, "Domicilio:", 28, 858);
-  drawText(page, regular, boleta.contribuyente.domicilio, 72, 858, { maxWidth: 210 });
-  drawText(page, bold, "Localidad:", 28, 846);
-  drawText(page, regular, `${boleta.contribuyente.localidad} ${boleta.contribuyente.codigoPostal || ""}`, 73, 846, { maxWidth: 205 });
-  drawText(page, regular, `Código Pago Mis Cuentas: ${boleta.codigosPago.pagoMisCuentas || "-"}`, 28, 822);
-  drawText(page, regular, `Código Link Pagos: ${boleta.codigosPago.redLink || "-"}`, 28, 810);
+  const contribuyente = boleta.contribuyente || {};
+  const objeto = boleta.objeto || {};
+  const codigos = boleta.codigosPago || {};
+  if (boleta.mensajeDeuda) {
+    drawText(page, bold, boleta.mensajeDeuda, 195, 890, { size: 9, maxWidth: 390 });
+  }
+  drawText(page, regular, "Contribuyente:", 28, 870);
+  drawText(page, bold, contribuyente.nombre, 98, 870, { maxWidth: 190 });
+  drawText(page, regular, "Domicilio:", 28, 858);
+  drawText(page, bold, contribuyente.domicilio, 78, 858, { maxWidth: 210 });
+  drawText(page, regular, "Localidad:", 28, 846);
+  drawText(page, bold, `${contribuyente.localidad || ""} ${contribuyente.codigoPostal ? `(${contribuyente.codigoPostal})` : ""}`, 78, 846, { maxWidth: 205 });
+  drawText(page, regular, `Código Visa/Pago Mis Cuentas: ${codigos.pagoMisCuentas || "-"}`, 28, 828, { size: 8.5 });
+  drawText(page, regular, `Código Link Pagos: ${codigos.redLink || "-"}`, 28, 816, { size: 8.5 });
 
-  drawText(page, bold, "Datos del inmueble", 306, 870);
-  drawText(page, regular, `Partida: ${boleta.objeto.partida}`, 306, 858);
-  drawText(page, regular, `Catastro: ${boleta.objeto.catastro || "-"}`, 306, 846, { maxWidth: 275 });
-  drawText(page, regular, `Parcela: ${boleta.objeto.parcela || "-"}   Zona: ${boleta.objeto.zona || "-"}`, 306, 834, { maxWidth: 275 });
-  drawText(page, regular, `Metros construidos: ${boleta.objeto.metrosConstruidos || "-"}`, 306, 822);
+  drawText(page, regular, "Datos Catastrales", 306, 870);
+  drawText(page, regular, objeto.catastro || "-", 306, 858, { maxWidth: 270 });
+  drawText(page, regular, `Nro. de Cuenta: ${boleta.partida}`, 306, 846);
+  drawText(page, regular, `Zona: ${objeto.zona || "-"}`, 306, 834);
+  drawText(page, regular, `Mts. 2 Const.: ${objeto.metrosConstruidos == null ? "-" : objeto.metrosConstruidos}`, 306, 822);
 
-  const lines = wrapLines(regular, boleta.mensajeBoleta, 7.5, 550, 5);
-  lines.forEach((line, index) => drawText(page, regular, line, 28, 788 - (index * 10), { size: 7.5 }));
+  const messageLines = wrapLines(regular, boleta.mensajeBoleta, 8.2, 560).slice(0, 6);
+  messageLines.forEach((line, index) => {
+    drawText(page, regular, line, 28, 786 - index * 10, { size: 8.2 });
+  });
+}
+
+function drawRun(page, x, y, size, segments) {
+  let cursor = x;
+  for (const segment of segments) {
+    const text = segment.text == null ? "" : String(segment.text);
+    if (!text) continue;
+    page.drawText(text, { x: cursor, y, size, font: segment.font, color: BLACK });
+    cursor += segment.font.widthOfTextAtSize(text, size);
+  }
 }
 
 function drawPeriodSummary(page, regular, bold, boleta, column) {
   const x = column === 0 ? 28 : 306;
-  const right = x + 250;
-  const first = boleta.vencimientos.find((item) => item.orden === 1) || {};
-  const second = boleta.vencimientos.find((item) => item.orden === 2) || {};
-
-  drawText(page, bold, `Cuota N°: ${String(boleta.cuota).padStart(2, "0")} | Año: ${boleta.anio}`, x, 681);
-  drawText(page, regular, `Partida: ${boleta.objeto.partida} | Recibo N°: ${boleta.recibo || "-"}`, x, 669, { maxWidth: 270 });
-  let y = 646;
-  (boleta.conceptos || []).slice(0, 19).forEach((concepto) => {
-    drawText(page, regular, concepto.nombre, x, y, { size: 7.7, maxWidth: 185 });
-    drawRight(page, regular, dinero(concepto.importeCentavos), right, y, 7.7);
-    y -= 10;
+  const right = x + 262;
+  const first = (boleta.vencimientos || []).find((item) => item.orden === 1) || {};
+  const second = (boleta.vencimientos || []).find((item) => item.orden === 2) || {};
+  drawRun(page, x, 695, 9.2, [
+    { font: regular, text: "Cuota Nº:  " },
+    { font: bold, text: String(boleta.cuota).padStart(2, "0") },
+    { font: regular, text: " | Año:  " },
+    { font: bold, text: String(boleta.anio) },
+  ]);
+  drawRun(page, x, 683, 9.2, [
+    { font: regular, text: "Cuenta Nº:  " },
+    { font: bold, text: String(boleta.partida || "") },
+    { font: regular, text: " | Recibo Nr.:  " },
+    { font: bold, text: boleta.recibo || "-" },
+  ]);
+  const retroactivoDesde = 11;
+  conceptosDe(boleta).forEach((concepto, index) => {
+    const y = 671 - index * 11 - (index >= retroactivoDesde ? 16 : 0);
+    drawText(page, regular, concepto.nombre, x, y, { size: 9.5, maxWidth: 175 });
+    if (!(concepto.nombre === "Retroactivo" && !concepto.importeCentavos)) {
+      drawRight(page, regular, dineroConcepto(concepto.importeCentavos), right, y, 9.5);
+    }
   });
-  drawText(page, bold, "TOTAL AL 1° VENCIMIENTO", x, 418);
-  drawText(page, regular, fecha(first.fecha), x + 145, 418);
-  drawRight(page, bold, dinero(first.importeCentavos), right, 418);
-  drawText(page, bold, "TOTAL AL 2° VENCIMIENTO", x, 406);
-  drawText(page, regular, fecha(second.fecha), x + 145, 406);
-  drawRight(page, bold, dinero(second.importeCentavos), right, 406);
+  drawText(page, regular, "TOTAL AL 1º VENCIMIENTO", x, 425);
+  drawText(page, regular, fecha(first.fecha), x + 145, 425);
+  drawRight(page, regular, dineroConcepto(first.importeCentavos), right, 425);
+  drawText(page, regular, "TOTAL AL 2º VENCIMIENTO", x, 411);
+  drawText(page, regular, fecha(second.fecha), x + 145, 411);
+  drawRight(page, regular, dineroConcepto(second.importeCentavos), right, 411);
 }
 
 async function drawTalon(page, pdf, regular, bold, boleta, column, vencimiento, upper) {
   if (!vencimiento) return;
   const x = column === 0 ? 28 : 334;
+  const titleX = column === 0 ? 58 : 364;
   const centerX = column === 0 ? 167 : 473;
-  const nameY = upper ? 290 : 136;
-  const barcodeY = upper ? 250 : 96;
-  const detailY = upper ? 233 : 80;
-  const titleY = upper ? 187 : 33;
-  const barcode = await pdf.embedPng(await barcodePng(vencimiento.codigoBarra));
-  const barcodeWidth = Math.min(225, barcode.width * (34 / barcode.height));
-
-  drawText(page, bold, boleta.contribuyente.nombre, centerX - 110, nameY, { size: 10, maxWidth: 220 });
-  page.drawImage(barcode, { x: centerX - barcodeWidth / 2, y: barcodeY, width: barcodeWidth, height: 34 });
-  drawText(page, regular, vencimiento.codigoBarra, centerX - 112, barcodeY - 8, { size: 6.5, maxWidth: 224 });
-  drawText(page, bold, `Tasa Urbana Cuota: ${boleta.periodo}`, x, detailY);
-  drawText(page, regular, `Total al ${vencimiento.orden === 1 ? "1er" : "2do"} Vto.: ${fecha(vencimiento.fecha)}  ${dinero(vencimiento.importeCentavos)}`, x, detailY - 12, { maxWidth: 260 });
-  drawText(page, regular, `Partida: ${boleta.objeto.partida}   Comprobante N°: ${boleta.recibo || "-"}`, x, detailY - 24, { maxWidth: 260 });
-  drawText(page, bold, `Talón ${vencimiento.orden === 1 ? "1er" : "2do"}. Vencimiento`, x, titleY, { size: 12 });
+  const layout = upper
+    ? { titleY: 320, nameY: 294, barcodeY: 257, detailY: 228, barcodeHeight: 28 }
+    : { titleY: 136, nameY: 111, barcodeY: 75, detailY: 45, barcodeHeight: 26 };
+  const png = await barcodePng(vencimiento.codigoBarra);
+  const name = texto((boleta.contribuyente || {}).nombre);
+  drawText(page, bold, `Talón ${vencimiento.orden === 1 ? "1er" : "2do"}. Vencimiento`, titleX, layout.titleY, { size: 10.5 });
+  drawText(page, bold, name, centerX - Math.min(110, bold.widthOfTextAtSize(name, 10.5) / 2), layout.nameY, { size: 10.5, maxWidth: 220 });
+  if (png) {
+    const barcode = await pdf.embedPng(png);
+    const barcodeWidth = Math.min(218, barcode.width * (layout.barcodeHeight / barcode.height));
+    page.drawImage(barcode, { x: centerX - barcodeWidth / 2, y: layout.barcodeY, width: barcodeWidth, height: layout.barcodeHeight });
+    drawText(page, regular, vencimiento.codigoBarra, centerX - 109, layout.barcodeY - 6, { size: 6.2, maxWidth: 218 });
+  }
+  drawText(page, bold, `Tasas Urbanas Cuota: ${boleta.periodo}`, x, layout.detailY, { size: 8.8 });
+  drawText(page, regular, `Total al ${vencimiento.orden === 1 ? "1er" : "2do"} Vto.: ${fecha(vencimiento.fecha)}  ${dinero(vencimiento.importeCentavos)}`, x, layout.detailY - 10, { size: 8.3, maxWidth: 260 });
+  drawText(page, regular, `Cuenta Nro. ${boleta.partida}   Comprobante N:${boleta.recibo || "-"}`, x, layout.detailY - 20, { size: 8.3, maxWidth: 260 });
 }
 
 exports.generar = async function generar(boletas) {
   const output = await PDFDocument.create();
-  const regular = await output.embedFont(StandardFonts.Helvetica);
-  const bold = await output.embedFont(StandardFonts.HelveticaBold);
+  output.registerFontkit(fontkit);
+  const regular = await output.embedFont(fs.readFileSync(FONT_REGULAR_PATH));
+  const bold = await output.embedFont(fs.readFileSync(FONT_BOLD_PATH));
 
   for (let index = 0; index < boletas.length; index += 2) {
     const page = await TasaPdfTemplate.crearPagina(output, "URBANA");
@@ -146,9 +209,10 @@ exports.generar = async function generar(boletas) {
     for (let column = 0; column < pair.length; column += 1) {
       const boleta = pair[column];
       drawPeriodSummary(page, regular, bold, boleta, column);
-      await drawTalon(page, output, regular, bold, boleta, column, boleta.vencimientos.find((item) => item.orden === 1), true);
-      await drawTalon(page, output, regular, bold, boleta, column, boleta.vencimientos.find((item) => item.orden === 2), false);
+      await drawTalon(page, output, regular, bold, boleta, column, (boleta.vencimientos || []).find((item) => item.orden === 1), true);
+      await drawTalon(page, output, regular, bold, boleta, column, (boleta.vencimientos || []).find((item) => item.orden === 2), false);
     }
   }
+
   return Buffer.from(await output.save());
 };

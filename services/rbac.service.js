@@ -92,7 +92,8 @@ exports.resolveForUser = async function (user) {
 };
 
 exports.getCurrentUserContext = async function (req) {
-  const userId = req.user && req.user.sub;
+  // express-jwt 8 deja el payload del token en req.auth.
+  const userId = req.auth && req.auth.sub;
   if (!userId) {
     const error = new Error("Autenticacion requerida.");
     error.status = 401;
@@ -153,6 +154,21 @@ exports.requireAnyPermission = function (permissions) {
 };
 
 exports.can = can;
+
+/**
+ * Para endpoints publicos que amplian lo que ve un usuario con permiso:
+ * devuelve false (sin cortar la request) si no hay sesion o no alcanza el permiso.
+ */
+exports.requestHasPermission = async function (req, permission) {
+  if (!req.auth || !req.auth.sub) return false;
+  try {
+    const { access } = await exports.getCurrentUserContext(req);
+    return can(access.permissions, permission);
+  } catch (error) {
+    if (error.status === 401) return false;
+    throw error;
+  }
+};
 
 exports.listRoles = async function () {
   return RbacRole.find().sort({ key: 1 }).lean();
