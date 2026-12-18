@@ -27,6 +27,7 @@ const users = [
   { username: "test.hacienda.jefe@gesell.gob.ar", roleKey: "hacienda_jefe" },
   { username: "test.modernizacion@gesell.gob.ar", roleKey: "modernizacion" },
   { username: "test.modernizacion.jefe@gesell.gob.ar", roleKey: "modernizacion_jefe" },
+  { username: "test.boletas@gesell.gob.ar", roleKey: "boletas" },
 ];
 
 async function run() {
