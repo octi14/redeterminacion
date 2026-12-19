@@ -195,6 +195,7 @@ const roles = [
       "compras.ordenes.read",
       "compras.vales.read",
       "compras.dashboard",
+      "compras.combustible.estadisticas",
       "hacienda.obras.read",
       "hacienda.obras.update",
       "hacienda.obras.export",
