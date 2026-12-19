@@ -62,3 +62,19 @@ exports.mensajeDocumentoInvalido = function (tipo, numero) {
   if (!regla) return null;
   return regla.regex.test(String(numero || '')) ? null : regla.mensaje;
 };
+
+// Documento del fallecido. Sync con TIPOS_DOCUMENTO_OBITO y REGLAS_DOCUMENTO_OBITO del front (config/cementerio.js).
+// DNI y pasaporte siguen las mismas reglas que el responsable; "Otro" (cédula extranjera, libreta, etc.) es libre dentro de un límite.
+exports.TIPOS_DOCUMENTO_OBITO = ['DNI', 'Pasaporte', 'Otro'];
+
+const REGLAS_DOCUMENTO_OBITO = {
+  DNI: REGLAS_DOCUMENTO.DNI,
+  Pasaporte: REGLAS_DOCUMENTO.Pasaporte,
+  Otro: { regex: /^[A-Za-z0-9][A-Za-z0-9 .-]{1,19}$/, mensaje: 'El documento debe tener entre 2 y 20 letras, números, espacios, puntos o guiones.' },
+};
+
+exports.mensajeDocumentoObitoInvalido = function (tipo, numero) {
+  const regla = REGLAS_DOCUMENTO_OBITO[tipo];
+  if (!regla) return null;
+  return regla.regex.test(String(numero || '')) ? null : `Fallecido: ${regla.mensaje.charAt(0).toLowerCase()}${regla.mensaje.slice(1)}`;
+};

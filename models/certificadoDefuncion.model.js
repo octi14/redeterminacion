@@ -1,7 +1,8 @@
 const { Schema, model } = require('mongoose');
 const { TIPOS_SEPULTURA_KEYS } = require('../config/cementerioSepulturas');
 const {
-  TIPOS_DOCUMENTO_RESPONSABLE, PROVINCIAS, PAISES, PAIS_ARGENTINA, mensajeDocumentoInvalido, mensajeCodigoPostalInvalido,
+  TIPOS_DOCUMENTO_RESPONSABLE, TIPOS_DOCUMENTO_OBITO, PROVINCIAS, PAISES, PAIS_ARGENTINA,
+  mensajeDocumentoInvalido, mensajeDocumentoObitoInvalido, mensajeCodigoPostalInvalido,
 } = require('../config/cementerioResponsable');
 
 const documentoSchema = new Schema(
@@ -67,8 +68,23 @@ const responsableObitoSchema = new Schema({
 const obitoSchema = new Schema({
   apellido: { type: String, required: true },
   nombre: { type: String, required: true },
-  tipoDocumento: { type: String, required: true },
-  numeroDocumento: { type: String, required: true, match: [/^\d+$/, 'El documento del fallecido debe tener solo números.'] },
+  tipoDocumento: {
+    type: String,
+    required: true,
+    enum: { values: TIPOS_DOCUMENTO_OBITO, message: 'El tipo de documento del fallecido no es válido.' },
+  },
+  numeroDocumento: {
+    type: String,
+    required: true,
+    validate: {
+      // El formato depende del tipo de documento (mismas reglas que el formulario).
+      validator(valor) {
+        const mensaje = mensajeDocumentoObitoInvalido(this.tipoDocumento, valor);
+        if (mensaje) throw new Error(mensaje);
+        return true;
+      },
+    },
+  },
   fechaDefuncion: {
     type: Date,
     required: true,
