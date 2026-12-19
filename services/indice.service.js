@@ -44,13 +44,15 @@ exports.searchSingle = async function (mes, año, categoria) {
 
 exports.update = async function (name, update) {
   await Indice.ensureIndexes();
-  return Indice.findOneAndUpdate({ name: name }, update, {
+  // El modelo no tiene campo "name": con strictQuery el filtro quedaba vacío y tocaba el primer índice. Se busca por id.
+  return Indice.findOneAndUpdate({ _id: name }, update, {
     new: true,
   });
 };
 
 exports.delete = async function (name) {
-  return Indice.deleteOne({ name: name });
+  // Ídem: filtrando por "name" se borraba el primer índice de la colección, fuera cual fuera el parámetro.
+  return Indice.deleteOne({ _id: name });
 };
 
 exports.getByName = async function (name) {

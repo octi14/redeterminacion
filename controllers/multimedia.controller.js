@@ -82,7 +82,7 @@ exports.delete = async function (req, res) {
     // TODO: validate req.params and req.body
     const { id } = req.params;
 
-    MultimediaService.delete(id);
+    await MultimediaService.delete(id);
 
     return res.status(200).json({
       message: "Multimedia eliminado",

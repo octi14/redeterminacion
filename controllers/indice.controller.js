@@ -88,7 +88,7 @@ exports.delete = async function (req, res) {
     // TODO: validate req.params and req.body
     const { name } = req.params;
 
-    IndiceService.delete(name);
+    await IndiceService.delete(name);
 
     return res.status(200).json({
       message: "Indice eliminado",

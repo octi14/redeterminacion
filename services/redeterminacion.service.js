@@ -27,7 +27,8 @@ exports.create = async function (redeterminacionData) {
 };
 
 exports.update = async function (id, update) {
-  return Redeterminacion.findOneAndUpdate({ id: id }, update, {
+  // Con { id } (que no es un campo del modelo) el filtro quedaba vacío y se modificaba la primera redeterminación.
+  return Redeterminacion.findOneAndUpdate({ _id: id }, update, {
     new: true,
   });
 };
