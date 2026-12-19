@@ -25,7 +25,7 @@ exports.create = async function (req, res) {
   try {
     const user = await AuthService.getUser(req);
     AuthService.requirePermission(user, 'cementerio.admin');
-    const funeraria = await Funeraria.create(req.body.funeraria || req.body);
+    const funeraria = await Funeraria.create(FunerariaService.datosAdministrables(req.body.funeraria || req.body));
     return res.status(201).json({ data: funeraria });
   } catch (error) {
     return sendError(res, error);
@@ -36,7 +36,8 @@ exports.update = async function (req, res) {
   try {
     const user = await AuthService.getUser(req);
     AuthService.requirePermission(user, 'cementerio.admin');
-    const funeraria = await Funeraria.findByIdAndUpdate(req.params.id, req.body.funeraria || req.body, { new: true, runValidators: true });
+    const datos = FunerariaService.datosAdministrables(req.body.funeraria || req.body);
+    const funeraria = await Funeraria.findByIdAndUpdate(req.params.id, datos, { new: true, runValidators: true });
     if (!funeraria) return res.status(404).json({ message: 'Funeraria no encontrada.' });
     return res.status(200).json({ data: funeraria });
   } catch (error) {

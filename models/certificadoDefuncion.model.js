@@ -30,8 +30,9 @@ const responsableObitoSchema = new Schema({
     },
   },
   nombre: { type: String, required: true },
-  telefono: { type: String, required: true },
-  mail: { type: String, required: true },
+  // Mismas reglas que el formulario: teléfono solo con números y un correo con formato válido.
+  telefono: { type: String, required: true, match: [/^\d+$/, 'El teléfono del responsable debe tener solo números.'] },
+  mail: { type: String, required: true, match: [/^[^\s@]+@[^\s@]+\.[^\s@]+$/, 'El correo electrónico del responsable no es válido.'] },
   pais: { type: String, enum: PAISES, required: true },
   // Solo se informa para Argentina; para el resto del mundo ciudad, código postal y dirección alcanzan.
   provincia: {
@@ -67,8 +68,16 @@ const obitoSchema = new Schema({
   apellido: { type: String, required: true },
   nombre: { type: String, required: true },
   tipoDocumento: { type: String, required: true },
-  numeroDocumento: { type: String, required: true },
-  fechaDefuncion: { type: Date, required: true },
+  numeroDocumento: { type: String, required: true, match: [/^\d+$/, 'El documento del fallecido debe tener solo números.'] },
+  fechaDefuncion: {
+    type: Date,
+    required: true,
+    validate: {
+      // Un día de margen: la fecha llega sin hora y el servidor puede estar en otro huso horario.
+      validator: (valor) => !valor || valor.getTime() <= Date.now() + 24 * 60 * 60 * 1000,
+      message: 'La fecha de defunción no puede ser posterior a hoy.',
+    },
+  },
 });
 
 const certificadoDefuncionSchema = new Schema({
