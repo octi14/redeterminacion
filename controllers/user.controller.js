@@ -88,7 +88,8 @@ exports.changePassword = async function(req, res) {
       return res.status(400).json({ message: 'No se pudo cambiar la contraseña' });
     }
   } catch (e) {
-    return res.status(500).json({ message: e.message });
+    // Datos invalidos (contraseña actual incorrecta, nueva vacia): 400, no 500.
+    return res.status(400).json({ message: e.message });
   }
 };
 

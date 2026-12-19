@@ -48,7 +48,7 @@ exports.update = async function (req, res) {
   try {
     // TODO: validate req.params and req.body
     const { id } = req.params;
-    const certificado = await CertificadoService.getById(id);
+    const certificado = await CategoriaService.getById(id);
     const {
       nro,
       fecha,
@@ -57,7 +57,7 @@ exports.update = async function (req, res) {
       fecha_cancelacion,
     } = req.body.certificado;
 
-    const updated = await CertificadoService.update(id, {
+    const updated = await CategoriaService.update(id, {
       nro: nro,
       fecha: fecha,
       factura: factura,
@@ -81,7 +81,7 @@ exports.delete = async function (req, res) {
     // TODO: validate req.params
     const { id } = req.params;
 
-    await CertificadoService.delete(id);
+    await CategoriaService.delete(id);
 
     return res.status(200).json({
       message: "Certificado eliminada.",
@@ -97,7 +97,7 @@ exports.getById = async function (req, res) {
   try {
     // TODO: validate req.params
     const { id } = req.params;
-    let certificado = await CertificadoService.getById(id);
+    let certificado = await CategoriaService.getById(id);
     return res.status(200).json({
       data: certificado,
     });
@@ -111,7 +111,7 @@ exports.getById = async function (req, res) {
 exports.search = async function (req, res) {
   try {
     const { obra } = req.body;
-    let certificados = await CertificadoService.search(obra);
+    let certificados = await CategoriaService.search(obra);
     return res.status(200).json({
       data: certificados,
     });

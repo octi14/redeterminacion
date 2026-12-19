@@ -9,10 +9,15 @@ exports.getAll = async function () {
 }
 
 exports.authenticate = async function ({ username, password }) {
+  // Mismo mensaje para usuario inexistente y contraseña incorrecta: no se revela
+  // qué usuarios existen.
+  const CREDENCIALES_INVALIDAS = "Usuario o contraseña incorrectos";
+  if (typeof username !== "string" || typeof password !== "string" || !username || !password) {
+    throw new Error(CREDENCIALES_INVALIDAS);
+  }
   const user = await User.findOne({ username });
   if (!user) {
-    // Usuario no encontrado, lanza una excepción personalizada
-    throw new Error("Usuario no encontrado");
+    throw new Error(CREDENCIALES_INVALIDAS);
   }
   if (user && bcrypt.compareSync(password, user.password)) {
     const token = jwt.sign({ sub: user.id }, config.TOKEN_SECRET, {
@@ -33,8 +38,7 @@ exports.authenticate = async function ({ username, password }) {
       token,
     };
   } else {
-    // Contraseña incorrecta, lanza una excepción personalizada
-    throw new Error("Contraseña incorrecta");
+    throw new Error(CREDENCIALES_INVALIDAS);
   }
 };
 
@@ -85,8 +89,12 @@ exports.changePassword = async function(userId, oldPassword, newPassword) {
       throw new Error('Usuario no encontrado');
     }
 
-    if (!bcrypt.compareSync(oldPassword, user.password)) {
-      throw new Error('La contraseña anterior es incorrecta');
+    if (typeof oldPassword !== 'string' || !bcrypt.compareSync(oldPassword, user.password)) {
+      throw new Error('La contraseña actual no es correcta');
+    }
+
+    if (typeof newPassword !== 'string' || !newPassword.trim()) {
+      throw new Error('La nueva contraseña no puede estar vacía');
     }
 
     user.password = bcrypt.hashSync(newPassword);
