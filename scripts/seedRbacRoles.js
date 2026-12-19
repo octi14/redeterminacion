@@ -96,13 +96,20 @@ const roles = [
   {
     key: "compras",
     name: "Compras",
-    description: "Consulta de ordenes de compra, vales y vehiculos, sin cargar ni modificar.",
-    permissions: ["compras.ordenes.read", "compras.vales.read"],
+    description: "Carga y modificacion de ordenes de compra, vales y vehiculos, sin estadisticas.",
+    permissions: [
+      "compras.ordenes.read",
+      "compras.ordenes.update",
+      "compras.ordenes.delete",
+      "compras.vales.read",
+      "compras.vales.update",
+      "compras.vehiculos.manage",
+    ],
   },
   {
     key: "compras_jefe",
     name: "Compras Jefe",
-    description: "Gestion completa de compras, combustible, vales y vehiculos.",
+    description: "Todo lo del rol Compras, mas estadisticas de combustible y tablero.",
     permissions: [
       "compras.ordenes.read",
       "compras.ordenes.update",
