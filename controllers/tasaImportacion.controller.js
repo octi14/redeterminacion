@@ -152,6 +152,9 @@ exports.obtenerConfiguracion = async function (_req, res) {
     ]);
     return res.status(200).json({ data: {
       guardarArchivoOriginalTasas,
+      // Candados de /admin/configuraciones: sin ellos el interruptor no se puede activar.
+      almacenamientoOriginalPermitido:
+        TasaImportacionService.almacenamientoOriginalHabilitadoDesdeConfigGeneral(codigoTasa),
       tasaPublicaHabilitada,
       ...(codigoTasa === "AUTOMOTORES" ? { tasaAutomotorPublicaHabilitada: tasaPublicaHabilitada } : {}),
     } });

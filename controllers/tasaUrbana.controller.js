@@ -6,21 +6,9 @@ const TasaUrbanaPdf = require("../services/tasaUrbanaPdf.service");
 const TasaImportacionService = require("../services/tasaImportacion.service");
 const RbacService = require("../services/rbac.service");
 
-const MAX_PERIODOS_POR_DESCARGA = 20;
-const LONGITUD_PARTIDA = 8;
+const { clavesPartidaParaBusqueda } = require("../utils/partidaUrbana");
 
-function clavesPartidaParaBusqueda(value) {
-  const clave = String(value || "").replace(/\s/g, "").toUpperCase();
-  if (!clave) return [];
-  const sinCeros = clave.replace(/^0+/, "") || "0";
-  const padded =
-    sinCeros.length < LONGITUD_PARTIDA
-      ? sinCeros.padStart(LONGITUD_PARTIDA, "0")
-      : clave.length < LONGITUD_PARTIDA
-        ? clave.padStart(LONGITUD_PARTIDA, "0")
-        : clave;
-  return [...new Set([clave, sinCeros, padded])];
-}
+const MAX_PERIODOS_POR_DESCARGA = 20;
 
 function validarPartida(req, res) {
   const raw = String(req.params.partida || "").replace(/\s/g, "").toUpperCase();
@@ -46,12 +34,22 @@ async function usuarioPrivilegiado(req) {
 
 async function puedeConsultarModulo(req) {
   if (await usuarioPrivilegiado(req)) return true;
-  return TasaImportacionService.tasaAutomotorPublicaHabilitada();
+  // Cada tasa tiene su propio interruptor de descarga publica.
+  return TasaImportacionService.tasaPublicaHabilitada("URBANA");
 }
 
 function periodoLabel(cuota, anio) {
   return `${String(cuota).padStart(2, "0")}/${anio}`;
 }
+
+exports.configuracion = async function configuracion(_req, res) {
+  try {
+    const habilitada = await TasaImportacionService.tasaPublicaHabilitada("URBANA");
+    return res.status(200).json({ data: { habilitada } });
+  } catch (error) {
+    return res.status(500).json({ message: "No se pudo consultar la configuracion de tasa urbana." });
+  }
+};
 
 exports.buscar = async function buscar(req, res) {
   try {

@@ -935,6 +935,7 @@ module.exports = {
   cambiarEstadoPeriodo,
   deshabilitarImportacion,
   guardarOriginalHabilitado,
+  almacenamientoOriginalHabilitadoDesdeConfigGeneral,
   actualizarConfiguracionGuardarOriginal,
   tasaPublicaHabilitada,
   actualizarConfiguracionTasaPublica,

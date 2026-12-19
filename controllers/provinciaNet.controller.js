@@ -63,7 +63,13 @@ exports.configuracion = async function configuracion(_req, res) {
       DeudaPagoService.pagoTasaUrbanaPublicoHabilitado(),
       TasaUrbanaImportacionService.guardarOriginalHabilitado(),
     ]);
-    return res.status(200).json({ data: { habilitada, guardarArchivoOriginalTasas } });
+    return res.status(200).json({
+      data: {
+        habilitada,
+        guardarArchivoOriginalTasas,
+        almacenamientoOriginalPermitido: TasaUrbanaImportacionService.almacenamientoOriginalPermitido(),
+      },
+    });
   } catch (e) {
     console.error("provinciaNet.configuracion:", e.message);
     return res
@@ -170,7 +176,10 @@ exports.importarUrbana = async function importarUrbana(req, res) {
 
       let archivoOriginal;
       try {
-        if (await TasaUrbanaImportacionService.guardarOriginalHabilitado()) {
+        if (
+          (await TasaUrbanaImportacionService.guardarOriginalHabilitado()) &&
+          TasaUrbanaImportacionService.almacenamientoOriginalPermitido()
+        ) {
           archivoOriginal = await TasaUrbanaImportacionService.subirOriginalArchivo(
             archivo.path,
             importacion,
@@ -436,6 +445,14 @@ exports.createPreorder = async function createPreorder(req, res) {
 
     if (!payer) {
       return res.status(400).json({ message: "Falta payer en el body." });
+    }
+    const erroresPagador = ProvinciaNetService.validarPagador(payer);
+    if (erroresPagador.length) {
+      return res.status(400).json({
+        message: erroresPagador[0].mensaje,
+        code: "PAGADOR_INVALIDO",
+        errores: erroresPagador,
+      });
     }
 
     const data = await ProvinciaNetService.createPreorder({

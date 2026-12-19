@@ -22,25 +22,12 @@ function periodoLabel(cuota, anio) {
   return `${String(cuota).padStart(2, "0")}/${anio}`;
 }
 
-const LONGITUD_PARTIDA = 8;
+const { LONGITUD_PARTIDA, clavesPartidaParaBusqueda } = require("../utils/partidaUrbana");
 
 function normalizarPartida(value) {
   const clave = String(value || "").replace(/\s/g, "").toUpperCase();
   if (!clave) return "";
   return clave.length < LONGITUD_PARTIDA ? clave.padStart(LONGITUD_PARTIDA, "0") : clave;
-}
-
-function clavesPartidaParaBusqueda(value) {
-  const clave = String(value || "").replace(/\s/g, "").toUpperCase();
-  if (!clave) return [];
-  const sinCeros = clave.replace(/^0+/, "") || "0";
-  const padded =
-    sinCeros.length < LONGITUD_PARTIDA
-      ? sinCeros.padStart(LONGITUD_PARTIDA, "0")
-      : clave.length < LONGITUD_PARTIDA
-        ? clave.padStart(LONGITUD_PARTIDA, "0")
-        : clave;
-  return [...new Set([clave, sinCeros, padded])];
 }
 
 function normalizarDominio(value) {

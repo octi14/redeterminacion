@@ -18,13 +18,65 @@ function amountToString(value) {
   return n.toFixed(2);
 }
 
+const NOMBRE_VALIDO = /^[\p{L}][\p{L}\s.'-]*$/u;
+const EMAIL_VALIDO = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+function cuitValido(value) {
+  if (!/^\d{11}$/.test(value)) return false;
+  const pesos = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2];
+  const suma = pesos.reduce((acc, peso, i) => acc + peso * Number(value[i]), 0);
+  const resto = 11 - (suma % 11);
+  const digito = resto === 11 ? 0 : resto === 10 ? 9 : resto;
+  return digito === Number(value[10]);
+}
+
+// Devuelve [{ campo, mensaje }]. Vacio si los datos del pagador son validos.
+function validarPagador(payer) {
+  const errores = [];
+  const agregar = (campo, mensaje) => errores.push({ campo, mensaje });
+  if (!payer || typeof payer !== "object" || Array.isArray(payer)) {
+    agregar("payer", "Faltan los datos del pagador.");
+    return errores;
+  }
+  const texto = (value) => (typeof value === "string" || typeof value === "number" ? String(value).trim() : "");
+
+  for (const [campo, etiqueta] of [["first_name", "El nombre"], ["last_name", "El apellido"]]) {
+    const valor = texto(payer[campo]);
+    if (!valor) agregar(campo, `${etiqueta} es obligatorio.`);
+    else if (valor.length < 2 || valor.length > 60) agregar(campo, `${etiqueta} debe tener entre 2 y 60 caracteres.`);
+    else if (!NOMBRE_VALIDO.test(valor)) agregar(campo, `${etiqueta} solo puede tener letras, espacios, puntos, apóstrofos y guiones.`);
+  }
+
+  const email = texto(payer.email);
+  if (!email) agregar("email", "El email es obligatorio.");
+  else if (email.length > 120 || !EMAIL_VALIDO.test(email)) agregar("email", "Ingresá un email válido.");
+
+  const tipo = texto(payer.document_type);
+  const numero = texto(payer.document_number);
+  if (!["1", "2", "3"].includes(tipo)) {
+    agregar("document_type", "Elegí un tipo de documento válido.");
+  } else if (!numero) {
+    agregar("document_number", "El número de documento es obligatorio.");
+  } else if (tipo === "1" && !/^\d{7,8}$/.test(numero)) {
+    agregar("document_number", "El DNI debe tener 7 u 8 números, sin puntos.");
+  } else if (tipo === "2" && !/^[A-Za-z0-9]{5,20}$/.test(numero)) {
+    agregar("document_number", "El pasaporte debe tener entre 5 y 20 letras o números.");
+  } else if (tipo === "3" && !cuitValido(numero)) {
+    agregar("document_number", "El CUIT / CUIL debe tener 11 números, sin guiones, y ser válido.");
+  }
+
+  if (!["1", "2", "3"].includes(texto(payer.gender))) agregar("gender", "Elegí un género válido.");
+  return errores;
+}
+
 function normalizePayer(payer = {}) {
+  const limpio = (value) => String(value ?? "").trim();
   return {
-    first_name: String(payer.first_name ?? ""),
-    last_name: String(payer.last_name ?? ""),
-    email: String(payer.email ?? ""),
+    first_name: limpio(payer.first_name),
+    last_name: limpio(payer.last_name),
+    email: limpio(payer.email),
     document_type: String(payer.document_type ?? "1"),
-    document_number: String(payer.document_number ?? ""),
+    document_number: limpio(payer.document_number),
     gender: String(payer.gender ?? "1"),
     locked_payer:
       typeof payer.locked_payer === "boolean" ? payer.locked_payer : false,
@@ -115,6 +167,8 @@ async function callProvinciaNetEstado(uuid) {
   return body;
 }
 
+exports.validarPagador = validarPagador;
+
 exports.createPreorder = async function createPreorder({
   payer,
   payments,
@@ -123,6 +177,13 @@ exports.createPreorder = async function createPreorder({
   itemIds,
   periodos,
 } = {}) {
+  const erroresPagador = validarPagador(payer);
+  if (erroresPagador.length) {
+    const err = new Error(erroresPagador[0].mensaje);
+    err.status = 400;
+    err.data = { code: "PAGADOR_INVALIDO", errores: erroresPagador };
+    throw err;
+  }
   const normalizedPayer = normalizePayer(payer);
   const tipo = DeudaPagoService.normalizarTipoTasa(tipoTasa || "URBANA");
 

@@ -588,7 +588,17 @@ exports.guardarOriginalHabilitado = async function guardarOriginalHabilitado() {
   return Boolean(config && config.value === true);
 };
 
+exports.almacenamientoOriginalPermitido = function almacenamientoOriginalPermitido() {
+  return require("./tasaImportacion.service").almacenamientoOriginalHabilitadoDesdeConfigGeneral("URBANA");
+};
+
 exports.actualizarConfiguracionGuardarOriginal = async function actualizarConfiguracionGuardarOriginal(value) {
+  if (value === true && !exports.almacenamientoOriginalPermitido()) {
+    throw Object.assign(
+      new Error("El almacenamiento del archivo original de Tasas urbanas esta deshabilitado desde configuraciones generales."),
+      { status: 409 }
+    );
+  }
   return Config.findOneAndUpdate(
     { key: CONFIG_GUARDAR_ORIGINAL },
     {
