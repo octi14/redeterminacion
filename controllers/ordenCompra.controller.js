@@ -54,8 +54,8 @@ exports.add = async function (req, res) {
       data: createdFile,
     });
   } catch (e) {
-    // Manejo de errores
-    return res.status(400).json({
+    // Manejo de errores (401/403 si falla el control de permisos)
+    return res.status(e.status || 400).json({
       message: e.message || "Ocurrió un error al crear la orden de compra",
     });
   }

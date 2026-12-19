@@ -45,7 +45,7 @@ exports.getAll = async function (req, res) {
     const items = await Service.findAll(filter);
     return res.status(200).json({ data: items });
   } catch (e) {
-    return res.status(400).json({ message: e.message });
+    return res.status(e.status || 400).json({ message: e.message });
   }
 };
 
@@ -125,7 +125,7 @@ exports.update = async (req, res) => {
     if (!updated) return res.status(404).json({ error: 'Documento no encontrado' });
     return res.status(200).json(updated);
   } catch (e) {
-    return res.status(400).json({ message: e.message });
+    return res.status(e.status || 400).json({ message: e.message });
   }
 };
 
@@ -139,7 +139,7 @@ exports.updateLazy = async (req, res) => {
     if (!updated) return res.status(404).json({ error: 'Documento no encontrado' });
     return res.status(200).json(updated);
   } catch (e) {
-    return res.status(400).json({ message: e.message });
+    return res.status(e.status || 400).json({ message: e.message });
   }
 };
 
@@ -159,7 +159,7 @@ exports.delete = async function (req, res) {
     await CertificadoDefuncion.findByIdAndDelete(id);
     return res.status(200).json({ message: 'CertificadoDefuncion eliminado.' });
   } catch (e) {
-    return res.status(400).json({ message: e.message });
+    return res.status(e.status || 400).json({ message: e.message });
   }
 };
 
@@ -173,7 +173,7 @@ exports.getById = async function (req, res) {
     AuthService.ensureFunerariaAccess(user, item.funerariaId);
     return res.status(200).json({ data: item });
   } catch (e) {
-    return res.status(400).json({ message: e.message });
+    return res.status(e.status || 400).json({ message: e.message });
   }
 };
 
@@ -192,7 +192,7 @@ exports.getDocumentosById = async (req, res) => {
     });
     return res.status(200).json({ data: documentos });
   } catch (e) {
-    return res.status(400).json({ message: e.message });
+    return res.status(e.status || 400).json({ message: e.message });
   }
 };
 

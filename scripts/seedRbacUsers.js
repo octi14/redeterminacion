@@ -19,6 +19,8 @@ const users = [
   { username: "test.pagos.dobles.jefe@gesell.gob.ar", roleKey: "pagos_dobles_jefe" },
   { username: "test.funeraria.1@gesell.gob.ar", roleKey: "cementerio_funeraria", admin: "cementerio" },
   { username: "test.funeraria.2@gesell.gob.ar", roleKey: "cementerio_funeraria_jefe", admin: "cementerio" },
+  { username: "test.cementerio.review@gesell.gob.ar", roleKey: "cementerio_review" },
+  { username: "test.cementerio.admin@gesell.gob.ar", roleKey: "cementerio_admin" },
   { username: "test.cementerio.personal@gesell.gob.ar", roleKey: "cementerio_personal" },
   { username: "test.cementerio.personal.jefe@gesell.gob.ar", roleKey: "cementerio_personal_jefe" },
   { username: "test.compras@gesell.gob.ar", roleKey: "compras" },
@@ -27,6 +29,9 @@ const users = [
   { username: "test.hacienda.jefe@gesell.gob.ar", roleKey: "hacienda_jefe" },
   { username: "test.modernizacion@gesell.gob.ar", roleKey: "modernizacion" },
   { username: "test.modernizacion.jefe@gesell.gob.ar", roleKey: "modernizacion_jefe" },
+  { username: "test.abierto.anual@gesell.gob.ar", roleKey: "abierto_anual" },
+  { username: "test.abierto.anual.jefe@gesell.gob.ar", roleKey: "abierto_anual_jefe" },
+  { username: "test.maestro.comercial@gesell.gob.ar", roleKey: "maestro_comercial" },
   { username: "test.boletas@gesell.gob.ar", roleKey: "boletas" },
   { username: "test.boletas.admin@gesell.gob.ar", roleKey: "boletas_admin" },
 ];
