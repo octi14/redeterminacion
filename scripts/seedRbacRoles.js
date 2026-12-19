@@ -96,8 +96,8 @@ const roles = [
   {
     key: "compras",
     name: "Compras",
-    description: "Gestion de ordenes de compra sin vales.",
-    permissions: ["compras.ordenes.read", "compras.ordenes.update", "compras.ordenes.delete"],
+    description: "Consulta de ordenes de compra, vales y vehiculos, sin cargar ni modificar.",
+    permissions: ["compras.ordenes.read", "compras.vales.read"],
   },
   {
     key: "compras_jefe",
