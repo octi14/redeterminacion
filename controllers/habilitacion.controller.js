@@ -5,6 +5,9 @@ const TicketController = require('../controllers/ticket.controller');
 const RbacService = require('../services/rbac.service');
 const NotificacionesService = require('../services/notificaciones.service');
 const mongoose = require('mongoose');
+const { validarHabilitacion, tipoArchivoPermitido } = require('../utils/validarHabilitacion');
+
+const MENSAJE_TIPO_ARCHIVO = 'Formato no permitido. Los documentos tienen que ser PDF o imagen (JPG, PNG, WEBP, HEIC o GIF).';
 const ObjectId = mongoose.Types.ObjectId;
 const {
   normalizeContentType,
@@ -251,6 +254,15 @@ exports.presignDocumentos = async function (req, res) {
       });
     }
 
+    // Se controla antes de reservar el número de trámite.
+    const noPermitido = files.find((file) => !tipoArchivoPermitido(file && file.contentType));
+    if (noPermitido) {
+      return res.status(400).json({
+        message: MENSAJE_TIPO_ARCHIVO,
+        nombreDocumento: noPermitido.nombreDocumento,
+      });
+    }
+
     let nroTramite;
     const existingNro = req.body.nroSolicitud;
     if (existingNro != null && existingNro !== '') {
@@ -328,6 +340,10 @@ exports.uploadProxy = async function (req, res) {
     );
     const body = req.body;
 
+    if (!tipoArchivoPermitido(req.headers['x-content-type'] || req.headers['content-type'])) {
+      return res.status(400).json({ message: MENSAJE_TIPO_ARCHIVO });
+    }
+
     if (!nroSolicitud || !nombreDocumento) {
       return res.status(400).json({
         message: 'Faltan x-nro-solicitud o x-nombre-documento.',
@@ -403,6 +419,22 @@ exports.add = async function (req, res) {
       });
       return res.status(400).json({
         message: 'Falta nroSolicitud. Primero solicite URLs de subida (POST /habilitaciones/presign).',
+      });
+    }
+
+    const erroresDatos = validarHabilitacion(formData);
+    if (erroresDatos.length > 0) {
+      await registrarErrorTramite({
+        origen: 'back',
+        paso: 'create-validacion',
+        nroSolicitud: nroTramite,
+        httpStatus: 400,
+        mensaje: 'Datos del trámite inválidos.',
+        contexto: { errores: erroresDatos },
+      });
+      return res.status(400).json({
+        message: 'Hay datos del trámite que no son válidos: ' + erroresDatos.map((e) => e.campo).join(', ') + '.',
+        errores: erroresDatos,
       });
     }
 
@@ -663,9 +695,32 @@ exports.downloadDocumentoByNombre = async (req, res) => {
 exports.getByNroTramite = async function (req, res) {
   try {
     const { nroTramite } = req.body;
-    const habilitacion = await Habilitacion.findOne({ 'nroSolicitud': nroTramite }).select('-documentos');
+    const numero = Number(nroTramite);
+    if (!Number.isInteger(numero) || numero <= 0) {
+      return res.status(200).json({ data: null });
+    }
+    const habilitacion = await Habilitacion.findOne({ 'nroSolicitud': numero }).select('-documentos');
+
+    // La consulta es publica (el contribuyente consulta su estado y pide turno con el numero).
+    // Sin sesion interna solo se devuelve lo que esas pantallas usan: nunca datos personales.
+    let esInterno = false;
+    for (const permiso of ['habilitaciones.read', 'turnos.read', 'turnos.update']) {
+      if (await RbacService.requestHasPermission(req, permiso)) { esInterno = true; break; }
+    }
+    if (!habilitacion || esInterno) {
+      return res.status(200).json({ data: habilitacion });
+    }
     return res.status(200).json({
-      data: habilitacion,
+      data: {
+        nroSolicitud: habilitacion.nroSolicitud,
+        status: habilitacion.status,
+        visible: habilitacion.visible,
+        nroExpediente: habilitacion.nroExpediente,
+        solicitante: { tipoSolicitud: habilitacion.solicitante && habilitacion.solicitante.tipoSolicitud },
+        inmueble: { localidad: habilitacion.inmueble && habilitacion.inmueble.localidad },
+        createdAt: habilitacion.createdAt,
+        updatedAt: habilitacion.updatedAt,
+      },
     });
   } catch (e) {
     return res.status(400).json({
