@@ -58,6 +58,9 @@ function buildFallecido(funeraria, periodo, funerariaIndex, periodoIndex, itemIn
   const estadoRevisionPago = ESTADOS_REVISION[(itemIndex + periodoIndex) % ESTADOS_REVISION.length];
   const sequence = `${funerariaIndex + 1}${String(periodoIndex).padStart(2, '0')}${String(itemIndex).padStart(2, '0')}`;
   const prefix = `qa-cementerio-${funeraria.cuit}-${periodo.anio}-${periodo.mes}-${itemIndex}`;
+  // En el mes en curso no se generan fechas posteriores a hoy: el modelo las rechaza.
+  const hoy = new Date();
+  const diaTope = periodo.anio === hoy.getFullYear() && periodo.mes === hoy.getMonth() + 1 ? hoy.getDate() : 28;
 
   return {
     funerariaId: funeraria._id,
@@ -79,7 +82,7 @@ function buildFallecido(funeraria, periodo, funerariaIndex, periodoIndex, itemIn
       nombre: NOMBRES[(itemIndex * 2 + periodoIndex) % NOMBRES.length],
       tipoDocumento: 'DNI',
       numeroDocumento: `8${sequence.padEnd(7, '0').slice(0, 7)}`,
-      fechaDefuncion: new Date(periodo.anio, periodo.mes - 1, Math.min(itemIndex + 1, 28), 12),
+      fechaDefuncion: new Date(periodo.anio, periodo.mes - 1, Math.min(itemIndex + 1, 28, diaTope), 12),
     },
     documentos: documents(prefix),
     tipoSepultura,
