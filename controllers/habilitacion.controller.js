@@ -55,7 +55,11 @@ function permissionsForHabilitacionUpdate(habilitacion) {
   if (Object.prototype.hasOwnProperty.call(habilitacion, 'visible')) {
     requirements.push('habilitaciones.visibilidad');
   }
-  if (Object.prototype.hasOwnProperty.call(habilitacion, 'status')) {
+  if (habilitacion.status === 'En revisión') {
+    // Volver un trámite a "En revisión" es exclusivo del administrador del sitio:
+    // '*' solo lo cumple quien tiene el comodín (rol admin o legacy admin/master).
+    requirements.push('*');
+  } else if (Object.prototype.hasOwnProperty.call(habilitacion, 'status')) {
     requirements.push(
       TURNOS_HABILITACION_STATUSES.has(habilitacion.status)
         ? ['habilitaciones.status', 'turnos.update']
