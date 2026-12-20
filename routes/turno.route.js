@@ -10,7 +10,13 @@ router.get("/", RbacService.requirePermission("turnos.read"), TurnoController.ge
 router.post("/", TurnoController.add);
 router.get("/ocupados", TurnoController.getOcupados);
 router.get("/:id", RbacService.requirePermission("turnos.read"), TurnoController.getById);
-router.get("/nroTramite/:nroTramite", TurnoController.getByNroTramite);
+// Devuelve nombre, DNI y domicilio del turno: solo para pantallas internas.
+// Las pantallas públicas (pedir turno, consulta de trámite) no lo usan.
+router.get(
+  "/nroTramite/:nroTramite",
+  RbacService.requireAnyPermission(["turnos.read", "turnos.update", "habilitaciones.read"]),
+  TurnoController.getByNroTramite
+);
 router.put("/:id", RbacService.requirePermission("turnos.update"), TurnoController.update);
 router.delete("/:id", RbacService.requirePermission("turnos.update"), TurnoController.delete);
 

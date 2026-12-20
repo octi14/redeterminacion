@@ -24,25 +24,13 @@ const roles = [
   {
     key: "turnos",
     name: "Turnos",
-    description: "Gestion operativa de turnos.",
+    description: "Consulta de turnos de inspeccion (Comercio).",
     permissions: ["turnos.read"],
   },
   {
     key: "turnos_jefe",
     name: "Turnos Jefe",
-    description: "Gestion avanzada de turnos.",
-    permissions: ["turnos.read", "turnos.update"],
-  },
-  {
-    key: "inspeccion",
-    name: "Inspeccion",
-    description: "Consulta de turnos de inspeccion.",
-    permissions: ["turnos.read"],
-  },
-  {
-    key: "inspeccion_jefe",
-    name: "Inspeccion Jefe",
-    description: "Gestion de estados de turnos de inspeccion.",
+    description: "Turnos de inspeccion: cancelar, aprobar, dar prorroga y rechazar (Inspeccion).",
     permissions: ["turnos.read", "turnos.update"],
   },
   {
@@ -248,9 +236,12 @@ const roles = [
   },
 ];
 
+// "inspeccion" e "inspeccion_jefe" eran iguales a "turnos" y "turnos_jefe": se unificaron.
 const deprecatedRoleKeys = [
   "cementerio",
   "cementerio_jefe",
+  "inspeccion",
+  "inspeccion_jefe",
 ];
 
 const deprecatedPermissionMap = {
