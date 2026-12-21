@@ -200,9 +200,10 @@ exports.getAbiertoAnualPeriodosForFront = async () => {
   const rectMin = parseDDMM(raw.rectificacion.min, year);
   const rectMax = parseDDMM(raw.rectificacion.max, year);
   const rectificacionPorFecha = todayStart >= rectMin.getTime() && todayStart <= rectMax.getTime();
-  const rectificacion = typeof raw.rectificacionGlobal === 'boolean'
-    ? raw.rectificacionGlobal
-    : rectificacionPorFecha;
+  // La global encendida fuerza la rectificación; apagada, manda el período por fecha.
+  // (Antes un `false` guardado anulaba el período, y la pantalla de administración
+  // siempre guarda true/false: la rectificación por fecha no se activaba nunca.)
+  const rectificacion = raw.rectificacionGlobal === true || rectificacionPorFecha;
 
   const primerDiaPeriodo1 = parseDDMM(raw.periodos[0].min, year);
   const ultimoDiaRect = parseDDMM(raw.rectificacion.max, year);

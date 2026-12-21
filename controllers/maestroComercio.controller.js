@@ -1,5 +1,14 @@
 let MaestroComercioService = require("../services/maestroComercio.service");
 
+// Solo números o texto de dígitos: un objeto en el cuerpo ({"$gt":0}) no pasa.
+function aEnteroPositivo(valor) {
+  if (typeof valor !== "number" && typeof valor !== "string") return null;
+  const texto = String(valor).trim();
+  if (!/^\d{1,15}$/.test(texto)) return null;
+  const numero = Number(texto);
+  return Number.isSafeInteger(numero) && numero > 0 ? numero : null;
+}
+
 exports.getAll = async function (req, res) {
   try {
     // const { sort, skip, limit } = req.pagination;
@@ -89,14 +98,20 @@ exports.delete = async function (req, res) {
 
 exports.getSingle = async function (req, res) {
   try {
-    // TODO: validate req.params
-    const { cuit, legajo } = req.body;
-    let certificado = await MaestroComercioService.search({
-      cuit: cuit,
-      legajo: legajo
-    })
+    // Consulta pública (formulario de abierto anual): solo se aceptan números y
+    // solo se responde si el comercio existe y su DFE. El resto del maestro
+    // (titular, mail, teléfono) se lee con permiso por GET /maestro.
+    const body = req.body || {};
+    const cuit = aEnteroPositivo(body.cuit);
+    const legajo = aEnteroPositivo(body.legajo);
+    if (cuit == null || legajo == null) {
+      return res.status(400).json({
+        message: "CUIT o legajo inválidos.",
+      });
+    }
+    const encontrados = await MaestroComercioService.search({ cuit, legajo });
     return res.status(200).json({
-      data: certificado,
+      data: encontrados.map((registro) => ({ dfe: registro.dfe })),
     });
   } catch (e) {
     return res.status(400).json({

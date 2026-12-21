@@ -5,6 +5,15 @@ const {
   parsePeriodo,
 } = require("./abiertoAnualValidation");
 
+// Solo números o texto de dígitos: un objeto en el cuerpo ({"$gt":0}) no pasa.
+function aEnteroPositivo(valor) {
+  if (typeof valor !== "number" && typeof valor !== "string") return null;
+  const texto = String(valor).trim();
+  if (!/^\d{1,15}$/.test(texto)) return null;
+  const numero = Number(texto);
+  return Number.isSafeInteger(numero) && numero > 0 ? numero : null;
+}
+
 exports.findAll = async function () {
   try {
     return await AbiertoAnual.find();
@@ -16,17 +25,30 @@ exports.findAll = async function () {
 
 exports.create = async function (formData) {
   try {
-    const nuevoAbiertoAnual = new AbiertoAnual({
-      cuit: formData.cuit,
-      nroLegajo: formData.nroLegajo,
-      facturas: [null, null, null],
-      status: ["Incompleto", "Incompleto", "Incompleto"],
-      fechasCarga: [null, null, null],
-      observaciones: "",
-    });
+    // Alta pública: solo números, y un único registro por CUIT + legajo.
+    const cuit = aEnteroPositivo(formData && formData.cuit);
+    const nroLegajo = aEnteroPositivo(formData && formData.nroLegajo);
+    if (cuit == null || nroLegajo == null) {
+      throw new Error("CUIT o legajo inválidos.");
+    }
 
-    const createdAbiertoAnual = await nuevoAbiertoAnual.save();
-    return createdAbiertoAnual;
+    // Si el comercio ya tiene registro se devuelve ese (el más antiguo) en lugar
+    // de crear otro: dos altas seguidas dejaban al contribuyente cargando en un
+    // registro y a ARVIGE revisando el otro. Se hace en una sola operación para
+    // que dos pedidos simultáneos no creen dos.
+    return await AbiertoAnual.findOneAndUpdate(
+      { cuit, nroLegajo },
+      {
+        $setOnInsert: {
+          cuit,
+          nroLegajo,
+          facturas: [null, null, null],
+          status: ["Incompleto", "Incompleto", "Incompleto"],
+          fechasCarga: [null, null, null],
+        },
+      },
+      { new: true, upsert: true, sort: { createdAt: 1 }, setDefaultsOnInsert: true }
+    );
   } catch (e) {
     throw new Error(
       "No se pudo crear el elemento. Detalles del error: " + e.message

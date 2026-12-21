@@ -16,6 +16,9 @@ const s3 = new AWS.S3({
   region: process.env.AWS_REGION, // o la que estés usando
 });
 
+const MAX_BYTES_FACTURA = 15 * 1024 * 1024;
+const TIPO_FACTURA_PERMITIDO = /^(application\/pdf|image\/[a-z0-9.+-]+)$/;
+
 // Método para añadir documento a AbiertoAnual y guardarlo en S3
 exports.addDocument = async function (req, res) {
   try {
@@ -29,6 +32,16 @@ exports.addDocument = async function (req, res) {
 
     if (!documento || !documento.contenido || !documento.contenido.data || !documento.contenido.contentType) {
       return res.status(400).json({ message: 'Faltan datos del documento' });
+    }
+
+    // Mismos límites que anuncia la pantalla: imagen o PDF, hasta 15 MB.
+    const tipoArchivo = String(documento.contenido.contentType).toLowerCase();
+    const datosArchivo = documento.contenido.data;
+    if (typeof datosArchivo !== 'string' || !TIPO_FACTURA_PERMITIDO.test(tipoArchivo)) {
+      return res.status(400).json({ message: 'El archivo debe ser una imagen o un PDF.' });
+    }
+    if (Math.floor((datosArchivo.length * 3) / 4) > MAX_BYTES_FACTURA) {
+      return res.status(400).json({ message: 'El archivo supera el máximo de 15 MB.' });
     }
 
     // Buscar el registro
@@ -140,7 +153,7 @@ exports.getById = async function (req, res) {
 exports.getByCuitLegajo = async function (req, res) {
   try {
     const { cuit } = req.params;
-    const { nroLegajo } = req.body;
+    const legajoRecibido = (req.body || {}).nroLegajo;
 
     // Convertir cuit a número
     const cuitNumber = Number(cuit);
@@ -150,6 +163,17 @@ exports.getByCuitLegajo = async function (req, res) {
         message: "CUIT inválido",
       });
     }
+
+    // Consulta pública: el legajo tiene que ser un número (un objeto en el cuerpo no pasa).
+    const legajoValido =
+      (typeof legajoRecibido === 'number' || typeof legajoRecibido === 'string') &&
+      /^\d{1,15}$/.test(String(legajoRecibido).trim());
+    if (!legajoValido) {
+      return res.status(400).json({
+        message: "Legajo inválido",
+      });
+    }
+    const nroLegajo = Number(String(legajoRecibido).trim());
 
     const tramite = await AbiertoAnual.findOne({ cuit: cuitNumber, nroLegajo: nroLegajo });
 
