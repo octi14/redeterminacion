@@ -1,6 +1,6 @@
 // Validación del alta pública de trámites comerciales (mismo criterio que el formulario).
 
-const TIPOS_SOLICITUD = ['Habilitación', 'Baja', 'Renovación', 'Reempadronamiento', 'Cambio de Titular'];
+const TIPOS_SOLICITUD = ['Habilitación', 'Baja', 'Renovación', 'Reempadronamiento', 'Cambio de Titular', 'Cambio de Domicilio'];
 
 const TIPOS_ARCHIVO_PERMITIDOS = new Set([
   'application/pdf',
