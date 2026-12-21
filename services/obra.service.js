@@ -32,8 +32,16 @@ exports.update = async function (id, update) {
   });
 };
 
+// Elimina la obra con sus certificados y redeterminaciones, como avisa el cartel de la pantalla.
+// Antes se borraba solo la obra y lo demás quedaba suelto en la base.
 exports.delete = async function (id) {
-  return Obra.deleteOne({ _id: id });
+  const Certificado = require("../models/certificado.model");
+  const Redeterminacion = require("../models/redeterminacion.model");
+  const obra = await Obra.findById(id);
+  if (!obra) return { deletedCount: 0 };
+  await Redeterminacion.deleteMany({ obra: obra._id });
+  await Certificado.deleteMany({ obra: obra._id });
+  return Obra.deleteOne({ _id: obra._id });
 };
 
 exports.getById = async function (id) {

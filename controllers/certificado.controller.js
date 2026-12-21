@@ -82,7 +82,8 @@ exports.delete = async function (req, res) {
     const id  = req.params.name;
     // const { sub: user } = req.auth;
 
-    await CertificadoService.delete(id);
+    // Con el certificado se van sus redeterminaciones y la referencia que guarda la obra: no quedan datos sueltos.
+    await CertificadoService.deleteConDependencias(id);
 
     return res.status(200).json({
       message: "Certificado eliminado.",

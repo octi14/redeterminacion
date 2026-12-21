@@ -36,6 +36,18 @@ exports.delete = async function (id) {
   return Certificado.deleteOne({ _id: id });
 };
 
+// Elimina el certificado, sus redeterminaciones y la referencia en la obra.
+// Los modelos se piden acá adentro: obra.model ya requiere a certificado.model.
+exports.deleteConDependencias = async function (id) {
+  const Redeterminacion = require("../models/redeterminacion.model");
+  const Obra = require("../models/obra.model");
+  const certificado = await Certificado.findById(id);
+  if (!certificado) return { deletedCount: 0 };
+  await Redeterminacion.deleteMany({ certificado: certificado._id });
+  await Obra.updateMany({ certificados: certificado._id }, { $pull: { certificados: certificado._id } });
+  return Certificado.deleteOne({ _id: certificado._id });
+};
+
 exports.getById = async function (id) {
   return Certificado.findById(id);
 };
