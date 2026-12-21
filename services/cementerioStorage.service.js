@@ -23,8 +23,21 @@ function isAllowedDocument({ nombre, contentType }) {
     || /\.(pdf|jpe?g|png|gif|webp|bmp)$/.test(name);
 }
 
+// Mismo tope que muestra la pantalla. Se controla acá porque todo lo que se sube pasa por `uploadBase64`.
+const MAX_ARCHIVO_MB = 15;
+
+// Tamaño real de un archivo que llega en base64 (4 caracteres cada 3 bytes, menos el relleno).
+function pesoEnBytes(data) {
+  const texto = String(data);
+  const relleno = texto.endsWith('==') ? 2 : texto.endsWith('=') ? 1 : 0;
+  return Math.floor(texto.length * 3 / 4) - relleno;
+}
+
 exports.validarArchivo = function ({ nombre, contentType, data }) {
   if (!data) throw new Error('El archivo no contiene datos.');
+  if (pesoEnBytes(data) > MAX_ARCHIVO_MB * 1024 * 1024) {
+    throw new Error(`El archivo supera el máximo de ${MAX_ARCHIVO_MB} MB.`);
+  }
   if (!isAllowedDocument({ nombre, contentType })) {
     throw new Error('Solo se permiten archivos PDF o imagen.');
   }

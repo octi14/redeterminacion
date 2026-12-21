@@ -4,6 +4,7 @@ const PeriodoService = require('../services/periodoCementerio.service');
 const AuthService = require('../services/cementerioAuth.service');
 const StorageService = require('../services/cementerioStorage.service');
 const Funeraria = require('../models/funeraria.model');
+const FunerariaService = require('../services/cementerioFuneraria.service');
 
 const sendError = (res, error) => res.status(error.status || 400).json({ message: error.message });
 const fail = (status, message) => Object.assign(new Error(message), { status });
@@ -28,6 +29,7 @@ async function obtenerPeriodoDevuelto(req) {
   const periodo = await PeriodoCementerio.findById(req.params.periodoId);
   if (!periodo) throw fail(404, 'Período no encontrado.');
   AuthService.ensureFunerariaAccess(user, periodo.funerariaId);
+  await FunerariaService.exigirActiva(periodo.funerariaId);
   if (periodo.estado !== 'RECHAZADO') throw fail(409, 'El período no está devuelto para corregir.');
   return { user, periodo };
 }
@@ -58,7 +60,9 @@ exports.getMine = async function (req, res) {
     AuthService.requireAnyPermission(user, ['cementerio.read', 'cementerio.update', 'cementerio.admin']);
     const funerariaId = AuthService.canAccessAllCemetery(user) ? req.query.funerariaId : user.funerariaId;
     if (!funerariaId) throw Object.assign(new Error('Debe seleccionar o tener asociada una funeraria.'), { status: 400 });
-    await PeriodoService.getOrCreateOpenPeriod(funerariaId);
+    // A una funeraria inactiva no se le abre un período nuevo: solo consulta lo que ya tiene.
+    const funeraria = await FunerariaService.obtener(funerariaId);
+    if (funeraria.activa !== false) await PeriodoService.getOrCreateOpenPeriod(funerariaId);
     return res.status(200).json({ data: await PeriodoService.getPeriods({ funerariaId }) });
   } catch (error) {
     return sendError(res, error);
@@ -85,6 +89,7 @@ exports.confirm = async function (req, res) {
     const periodo = await PeriodoCementerio.findById(req.params.id);
     if (!periodo) return res.status(404).json({ message: 'Período no encontrado.' });
     AuthService.ensureFunerariaAccess(user, periodo.funerariaId);
+    await FunerariaService.exigirActiva(periodo.funerariaId);
     if (periodo.estado !== 'PENDIENTE_CONFIRMACION') {
       return res.status(409).json({ message: 'El período no está listo para confirmar.' });
     }

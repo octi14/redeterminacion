@@ -57,7 +57,7 @@ exports.add = async function (req, res) {
     const recibido = req.body && req.body.certificado || {};
     const funerariaId = AuthService.resolveFunerariaId(user, recibido.funerariaId);
 
-    const funeraria = await FunerariaService.obtener(funerariaId);
+    const funeraria = await FunerariaService.exigirActiva(funerariaId);
     const faltantes = FunerariaService.camposFaltantes(funeraria);
     if (faltantes.length) {
       return res.status(409).json({
@@ -108,6 +108,7 @@ exports.update = async (req, res) => {
     const current = await CertificadoDefuncion.findById(id);
     if (!current) return res.status(404).json({ error: 'Documento no encontrado' });
     AuthService.ensureFunerariaAccess(user, current.funerariaId);
+    await FunerariaService.exigirActiva(current.funerariaId);
     const periodo = await PeriodoCementerio.findById(current.periodoId);
     if (!periodo || periodo.estado !== 'ABIERTO') {
       return res.status(409).json({ message: 'El período está cerrado y no admite modificaciones.' });
@@ -151,6 +152,7 @@ exports.delete = async function (req, res) {
     const item = await CertificadoDefuncion.findById(id);
     if (!item) return res.status(404).json({ message: 'Registro no encontrado.' });
     AuthService.ensureFunerariaAccess(user, item.funerariaId);
+    await FunerariaService.exigirActiva(item.funerariaId);
     const periodo = await PeriodoCementerio.findById(item.periodoId);
     if (!periodo || periodo.estado !== 'ABIERTO') return res.status(409).json({ message: 'El período está cerrado.' });
     if (await DeclaracionesService.obitoVinculado(id)) {

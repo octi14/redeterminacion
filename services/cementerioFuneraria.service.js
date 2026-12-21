@@ -26,6 +26,15 @@ exports.obtener = async function (funerariaId) {
   return funeraria;
 };
 
+// Una funeraria desactivada puede consultar sus declaraciones, pero no cargar, modificar, confirmar ni corregir nada.
+exports.exigirActiva = async function (funerariaId) {
+  const funeraria = await exports.obtener(funerariaId);
+  if (funeraria.activa === false) {
+    throw falla(403, 'La funeraria está inactiva: no puede cargar ni modificar declaraciones. Comunicate con Recaudaciones.');
+  }
+  return funeraria;
+};
+
 // Lo que carga el municipio al dar de alta o editar una funeraria. Cualquier otro campo del pedido se descarta
 // (el formulario manda `id` vacío en el alta, y Mongoose lo tomaba como `_id`).
 const CAMPOS_ADMINISTRABLES = ['nombre', 'cuit', 'responsable', 'telefono', 'mail'];

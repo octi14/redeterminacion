@@ -186,7 +186,6 @@ const roles = [
       "habilitaciones.read",
       "turnos.read",
       "pagosDobles.read",
-      "cementerio.read",
       "compras.ordenes.read",
       "compras.vales.read",
       "compras.dashboard",
