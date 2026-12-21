@@ -2,6 +2,7 @@ const PagoDoble = require('../models/pagoDoble.model');
 const PagoDobleService = require('../services/pagoDoble.service');
 const TicketRecaudacionesController = require('../controllers/ticketRecaudaciones.controller');
 const NotificacionesService = require('../services/notificaciones.service');
+const RbacService = require('../services/rbac.service');
 const mongoose = require('mongoose');
 const ObjectId = mongoose.Types.ObjectId;
 
@@ -109,8 +110,18 @@ exports.add = async function (req, res) {
   }
 };
 
+// Volver un reclamo a "En revisión" es exclusivo del administrador del sitio (igual que en habilitaciones):
+// '*' solo lo cumple quien tiene el comodín (rol admin o legacy admin/master).
+function puedeCambiarEstado(req, cambios) {
+  if (cambios?.status !== 'En revisión') return true;
+  return RbacService.can(req.access?.permissions || [], '*');
+}
+
 exports.update = async (req, res) => {
   try {
+    if (!puedeCambiarEstado(req, req.body?.pago)) {
+      return res.status(403).json({ message: 'No tiene permisos para realizar esta acción.' });
+    }
     const { id } = req.params; // Suponiendo que proporcionas el ID del documento a actualizar en los parámetros de la solicitud.
     const camposActualizados = req.body; // Suponiendo que envías los campos actualizados en el cuerpo de la solicitud.
 
@@ -139,6 +150,9 @@ exports.update = async (req, res) => {
 
 exports.updateLazy = async (req, res) => {
   try {
+    if (!puedeCambiarEstado(req, req.body?.pagoDoble)) {
+      return res.status(403).json({ message: 'No tiene permisos para realizar esta acción.' });
+    }
     const { id } = req.params; // Suponiendo que proporcionas el ID del documento a actualizar en los parámetros de la solicitud.
     const camposActualizados = req.body; // Suponiendo que envías los campos actualizados en el cuerpo de la solicitud.
 
@@ -159,12 +173,88 @@ exports.updateLazy = async (req, res) => {
   }
 };
 
+const BUCKET = 'haciendagesell';
+const PREFIJO_PAGOS_DOBLES = 'pagos-dobles/';
+
+// Clave exacta del archivo a partir de la URL guardada al subirlo. Nunca se borra por prefijo ni
+// por nombre reconstruido: solo lo que el propio reclamo registró, y solo dentro de pagos-dobles/.
+function claveDesdeUrl(url) {
+  try {
+    const key = decodeURIComponent(new URL(url).pathname.replace(/^\/+/, ''));
+    return key.startsWith(PREFIJO_PAGOS_DOBLES) && key.length > PREFIJO_PAGOS_DOBLES.length ? key : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+// Borra del bucket los archivos de un reclamo y vacía su lista de documentos.
+// Si algún archivo no se pudo borrar, queda en la lista para poder reintentar.
+async function borrarArchivosDeReclamo(pagoDoble) {
+  const documentos = pagoDoble.documentos?.documentos || [];
+  const borrados = [];
+  const fallidos = [];
+  const restantes = [];
+  for (const documento of documentos) {
+    const key = documento.url ? claveDesdeUrl(documento.url) : null;
+    if (!key) {
+      fallidos.push({ nombreDocumento: documento.nombreDocumento, error: 'Sin URL válida de pagos-dobles/.' });
+      restantes.push(documento);
+      continue;
+    }
+    try {
+      await s3.deleteObject({ Bucket: BUCKET, Key: key }).promise();
+      borrados.push(key);
+    } catch (e) {
+      console.error(`Error borrando en S3 key ${key}:`, e.message);
+      fallidos.push({ nombreDocumento: documento.nombreDocumento, key, error: e.message });
+      restantes.push(documento);
+    }
+  }
+  if (pagoDoble.documentos) {
+    pagoDoble.documentos.documentos = restantes;
+    await pagoDoble.save();
+  }
+  return { borrados, fallidos };
+}
+
+exports.deleteDocumentosById = async function (req, res) {
+  try {
+    const { id } = req.params;
+    const pagoDoble = await PagoDoble.findById(id);
+    if (!pagoDoble) {
+      return res.status(404).json({ message: 'El reclamo no se encontró en la base de datos.' });
+    }
+    const { borrados, fallidos } = await borrarArchivosDeReclamo(pagoDoble);
+    return res.status(fallidos.length ? 207 : 200).json({
+      message: fallidos.length ? 'Algunos documentos no se pudieron eliminar.' : 'Documentos eliminados con éxito.',
+      borrados,
+      fallidos,
+    });
+  } catch (e) {
+    return res.status(400).json({ message: e.message });
+  }
+};
+
 exports.delete = async function (req, res) {
   try {
     const { id } = req.params;
+    const pagoDoble = await PagoDoble.findById(id);
+    if (!pagoDoble) {
+      return res.status(404).json({ message: 'El reclamo no se encontró en la base de datos.' });
+    }
+    // Primero los archivos: si alguno no se pudo borrar, el reclamo se conserva para no dejar huérfanos.
+    const { borrados, fallidos } = await borrarArchivosDeReclamo(pagoDoble);
+    if (fallidos.length) {
+      return res.status(409).json({
+        message: 'No se eliminó el reclamo: algunos documentos no se pudieron borrar del almacenamiento.',
+        borrados,
+        fallidos,
+      });
+    }
     await PagoDoble.findByIdAndDelete(id);
     return res.status(200).json({
       message: 'PagoDoble deleted.',
+      borrados,
     });
   } catch (e) {
     return res.status(400).json({

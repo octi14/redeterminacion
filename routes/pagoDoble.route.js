@@ -9,9 +9,12 @@ router.get("/", RbacService.requirePermission("pagosDobles.read"), PagoDobleCont
 router.post("/", PagoDobleController.add);
 router.put("/:id", RbacService.requirePermission("pagosDobles.update"), PagoDobleController.update);
 router.put("/lazy/:id", RbacService.requirePermission("pagosDobles.update"), PagoDobleController.updateLazy);
-router.delete("/:id", RbacService.requirePermission("pagosDobles.update"), PagoDobleController.delete);
+// Elimina el reclamo junto con sus archivos del bucket: solo el administrador del sitio (comodín).
+router.delete("/:id", RbacService.requirePermission("*"), PagoDobleController.delete);
 router.get("/:id", RbacService.requirePermission("pagosDobles.read"), PagoDobleController.getById);
 router.get("/documentos/:id", RbacService.requirePermission("pagosDobles.read"), PagoDobleController.getDocumentosById);
-// router.post("/documentos/delete/:id", PagoDobleController.deleteDocumentosById);
-router.post("/nroTramite", PagoDobleController.getByNroTramite);
+// Borra del bucket los archivos del reclamo: solo el administrador del sitio (comodín).
+router.post("/documentos/delete/:id", RbacService.requirePermission("*"), PagoDobleController.deleteDocumentosById);
+// Devuelve datos personales del solicitante: solo para personal con lectura de pagos dobles.
+router.post("/nroTramite", RbacService.requirePermission("pagosDobles.read"), PagoDobleController.getByNroTramite);
 module.exports = router;
