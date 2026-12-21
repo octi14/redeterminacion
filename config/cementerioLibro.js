@@ -15,6 +15,9 @@ exports.TIPOS_SIN_CONSTANCIA = ["OBSERVACION"];
 exports.TIPOS_CON_MODIFICACION_ESPACIOS = ["OBSERVACION", "LIBRE"];
 exports.MAX_MODIFICACION_ESPACIOS = 999;
 
+// Tope del valor que se puede fijar por tipo desde "Actualizar espacios" (evita errores de tipeo).
+exports.MAX_ESPACIOS_POR_TIPO = 120;
+
 // La ubicación usa los mismos tipos que las sepulturas con precio y cupos (la fila va dentro del tipo).
 exports.TIPOS_UBICACION = TIPOS_SEPULTURA_KEYS;
 

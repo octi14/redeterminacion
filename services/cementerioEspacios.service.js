@@ -1,7 +1,7 @@
 const MovimientoCementerio = require('../models/movimientoCementerio.model');
 const AjusteEspacios = require('../models/ajusteEspaciosCementerio.model');
 const User = require('../models/user.model');
-const { TIPOS_UBICACION, ESPACIOS_INICIALES } = require('../config/cementerioLibro');
+const { TIPOS_UBICACION, ESPACIOS_INICIALES, MAX_ESPACIOS_POR_TIPO } = require('../config/cementerioLibro');
 const { fail, texto } = require('./cementerioLibro.helpers');
 
 async function nombresDeUsuarios(ids) {
@@ -80,6 +80,9 @@ exports.ajustarEspacios = async function ({ ajustes, motivo } = {}, usuario) {
     const disponibles = Number(item.disponibles);
     if (item.disponibles === '' || item.disponibles === null || !Number.isInteger(disponibles) || disponibles < 0) {
       throw fail(400, `La cantidad de espacios de ${tipo} debe ser un número entero mayor o igual a 0.`);
+    }
+    if (disponibles > MAX_ESPACIOS_POR_TIPO) {
+      throw fail(400, `La cantidad de espacios de ${tipo} no puede superar ${MAX_ESPACIOS_POR_TIPO}.`);
     }
     return { tipo, disponibles };
   });

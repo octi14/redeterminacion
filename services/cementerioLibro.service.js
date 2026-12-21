@@ -31,7 +31,10 @@ function enteroPositivo(value, etiqueta) {
 
 // Las fechas sin hora se guardan a las 12:00 de Argentina (15:00 UTC) para que el día
 // no se corra al mostrarlas en cualquier zona horaria.
-function fecha(value, etiqueta) {
+const diaArgentina = (valor) => valor.toLocaleDateString('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' });
+
+// `noFutura`: el día (en Argentina) no puede ser posterior a hoy.
+function fecha(value, etiqueta, { noFutura = false } = {}) {
   if (value === undefined || value === null || value === '') {
     throw fail(400, `Falta ${etiqueta}.`);
   }
@@ -47,6 +50,9 @@ function fecha(value, etiqueta) {
   }
   if (Number.isNaN(resultado.getTime())) {
     throw fail(400, `La fecha indicada en ${etiqueta} no es válida.`);
+  }
+  if (noFutura && diaArgentina(resultado) > diaArgentina(new Date())) {
+    throw fail(400, `La fecha indicada en ${etiqueta} no puede ser posterior a hoy.`);
   }
   return resultado;
 }
@@ -98,7 +104,7 @@ function datosObito(input, { exigirFechaFallecimiento }) {
 
   const fallecimientoIn = input.fallecimiento || {};
   const fechaFallecimiento = fallecimientoIn.fecha
-    ? fecha(fallecimientoIn.fecha, 'la fecha de fallecimiento')
+    ? fecha(fallecimientoIn.fecha, 'la fecha de fallecimiento', { noFutura: true })
     : undefined;
   if (exigirFechaFallecimiento && !fechaFallecimiento) {
     throw fail(400, 'La fecha de fallecimiento es obligatoria.');
@@ -137,9 +143,11 @@ function datosObito(input, { exigirFechaFallecimiento }) {
 
 // Una inhumación o un traslado hacia una sepultura ocupa un espacio de ese tipo;
 // una exhumación o un traslado desde una sepultura lo devuelve.
-function efectoEspacios(tipo, desde, hacia) {
+// `origenDescontado`: false cuando la sepultura de origen nunca se descontó de los espacios (óbito cargado
+// por relevamiento que sigue en la ubicación con la que se dio de alta); en ese caso dejarla no suma un lugar.
+function efectoEspacios(tipo, desde, hacia, { origenDescontado = true } = {}) {
   const efecto = [];
-  if (desde && desde.tipo && (tipo === 'TRASLADO' || tipo === 'EXHUMACION')) efecto.push({ tipo: desde.tipo, delta: 1 });
+  if (origenDescontado && desde && desde.tipo && (tipo === 'TRASLADO' || tipo === 'EXHUMACION')) efecto.push({ tipo: desde.tipo, delta: 1 });
   if (hacia && hacia.tipo && (tipo === 'INHUMACION' || tipo === 'TRASLADO')) efecto.push({ tipo: hacia.tipo, delta: -1 });
   return efecto;
 }
@@ -246,8 +254,6 @@ async function crearObito(datos, extra, usuario) {
 }
 
 // ---------- Movimientos ----------
-const diaArgentina = (valor) => valor.toLocaleDateString('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' });
-
 // Un traslado o una exhumación parten de la ubicación actual: no pueden ser anteriores al movimiento que la definió.
 async function verificarOrdenDeFechas(obitoId, fechaMovimiento) {
   const ultimo = await MovimientoCementerio.findOne({ obitoId, tipo: { $ne: 'OBSERVACION' } })
@@ -303,13 +309,16 @@ exports.registrarMovimiento = async function (payload = {}, usuario) {
   const observaciones = texto(payload.observaciones, 1000);
   const fechaMovimiento = tipo === 'OBSERVACION' && !payload.fecha
     ? new Date()
-    : fecha(payload.fecha, 'la fecha del movimiento');
+    : fecha(payload.fecha, 'la fecha del movimiento', { noFutura: true });
   const confirmarPosibleDuplicado = payload.confirmarPosibleDuplicado === true;
 
   // --- Inhumación: da de alta el óbito junto con su sepultura ---
   if (tipo === 'INHUMACION') {
     if (payload.obitoId) throw fail(400, 'La inhumación da de alta un óbito nuevo; no se puede asociar a uno existente.');
     const datos = datosObito(payload.obito, { exigirFechaFallecimiento: true });
+    if (diaArgentina(fechaMovimiento) < diaArgentina(datos.fallecimiento.fecha)) {
+      throw fail(400, 'La fecha de inhumación no puede ser anterior a la de fallecimiento.');
+    }
     const hacia = ubicacion(payload.ubicacionHacia, { requerida: true, etiqueta: 'de la sepultura' });
     const declaracionId = payload.declaracionId ? await Declaraciones.validarDisponible(payload.declaracionId) : undefined;
     await verificarDuplicados(datos, { confirmarPosibleDuplicado });
@@ -341,6 +350,7 @@ exports.registrarMovimiento = async function (payload = {}, usuario) {
   let obitoExistente = null;
   let datosNuevos = null;
   let previo;
+  let origenDescontado = true;
 
   if (payload.obitoId) {
     if (!mongoose.isValidObjectId(payload.obitoId)) throw fail(400, 'Identificador de óbito inválido.');
@@ -350,6 +360,15 @@ exports.registrarMovimiento = async function (payload = {}, usuario) {
       estado: obitoExistente.estado,
       ubicacionActual: obitoExistente.ubicacionActual || undefined,
     };
+    // Un óbito de relevamiento ocupa un lugar que el sistema nunca descontó, salvo que después
+    // se lo haya trasladado a otra sepultura del cementerio (ese traslado sí descontó el destino).
+    if (obitoExistente.origen === 'RELEVAMIENTO') {
+      origenDescontado = Boolean(await MovimientoCementerio.exists({
+        obitoId: obitoExistente._id,
+        tipo: 'TRASLADO',
+        'ubicacionHacia.tipo': { $exists: true },
+      }));
+    }
   } else {
     if (!payload.obito) {
       throw fail(400, 'Elegí un óbito registrado o completá los datos del óbito no registrado.');
@@ -358,6 +377,7 @@ exports.registrarMovimiento = async function (payload = {}, usuario) {
     const etiqueta = { TRASLADO: 'de origen', EXHUMACION: 'de la sepultura', OBSERVACION: 'actual' }[tipo];
     const desde = ubicacion(payload.ubicacionDesde, { requerida: true, etiqueta });
     previo = { estado: 'INHUMADO', ubicacionActual: desde };
+    origenDescontado = false;
     await verificarDuplicados(datosNuevos, { confirmarPosibleDuplicado });
   }
 
@@ -399,7 +419,7 @@ exports.registrarMovimiento = async function (payload = {}, usuario) {
     ubicacionDesde,
     ubicacionHacia,
     destinoExterno,
-    efectoEspacios: tipo === 'OBSERVACION' ? modificaciones : efectoEspacios(tipo, ubicacionDesde, ubicacionHacia),
+    efectoEspacios: tipo === 'OBSERVACION' ? modificaciones : efectoEspacios(tipo, ubicacionDesde, ubicacionHacia, { origenDescontado }),
     observaciones,
     registradoPorUsuarioId: usuario._id,
   };
@@ -469,6 +489,14 @@ exports.actualizarObito = async function (id, payload = {}, usuario) {
         `El Nº de orden ${datos.numeroOrden} ya está registrado (${otro.fallecido.apellido}, ${otro.fallecido.nombre}, foja ${otro.foja}).`,
         { code: 'NUMERO_ORDEN_DUPLICADO' },
       );
+    }
+  }
+
+  if (datos.fallecimiento.fecha) {
+    const inhumacion = await MovimientoCementerio.findOne({ obitoId: obito._id, tipo: 'INHUMACION' }).select('fecha').lean();
+    if (inhumacion && diaArgentina(datos.fallecimiento.fecha) > diaArgentina(inhumacion.fecha)) {
+      const [anio, mes, dia] = diaArgentina(inhumacion.fecha).split('-');
+      throw fail(400, `La fecha de fallecimiento no puede ser posterior a la de inhumación (${dia}/${mes}/${anio}).`);
     }
   }
 
