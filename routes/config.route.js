@@ -3,12 +3,18 @@ const Config = require('../models/configs.model');
 const RbacService = require('../services/rbac.service');
 const {
   loadConfigs,
+  getCachedConfig,
   getAbiertoAnualPeriodosForFront,
   updateAbiertoAnualPeriodos,
   getGeneralConfig,
   updateGeneralConfig,
 } = require('../services/configs.service');
 const router = express.Router();
+
+// Publico: el front lo consulta para mostrar la pantalla de mantenimiento. Solo expone ese dato.
+router.get('/estado', (req, res) => {
+  res.status(200).json({ maintenanceMode: getCachedConfig('maintenanceMode') === true });
+});
 
 router.get('/general', RbacService.requirePermission('system.config.admin'), async (req, res) => {
   try {

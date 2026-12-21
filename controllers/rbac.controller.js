@@ -31,11 +31,20 @@ exports.listUsers = async function (_req, res) {
   }
 };
 
-exports.upsertRole = async function (req, res) {
+exports.createRole = async function (req, res) {
   try {
-    const role = await RbacService.upsertRole({
-      ...req.body,
-      key: req.params.key || req.body.key,
+    const role = await RbacService.createRole(req.body || {});
+    return res.status(200).json({ data: role });
+  } catch (error) {
+    return handleError(res, error);
+  }
+};
+
+exports.updateRole = async function (req, res) {
+  try {
+    const role = await RbacService.updateRole({
+      ...(req.body || {}),
+      key: req.params.key,
     });
     return res.status(200).json({ data: role });
   } catch (error) {

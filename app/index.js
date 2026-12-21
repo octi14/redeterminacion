@@ -79,11 +79,16 @@ app.get("/", (_req, res) => {
 app.use((req, res, next) => {
   try {
     const maintenanceMode = getCachedConfig('maintenanceMode');
-    if (req.path.startsWith('/config/general') || req.path.startsWith('/api/mailer/templates')) {
+    if (req.path.startsWith('/config/general') || req.path === '/config/estado' || req.path.startsWith('/api/mailer/templates')) {
+      return next();
+    }
+    // El ingreso y la lectura de la propia sesion siguen funcionando en mantenimiento:
+    // si no, a quien se le vence la sesion no puede volver a entrar para apagarlo.
+    if (['/users/authenticate', '/users/me', '/users/verify'].includes(req.path)) {
       return next();
     }
     if (maintenanceMode) {
-      return res.status(503).json({ message: "El sitio está en mantenimiento. Intente más tarde." });
+      return res.status(503).json({ message: "El sitio está en mantenimiento. Intente más tarde.", maintenance: true });
     }
     next();
   } catch (err) {

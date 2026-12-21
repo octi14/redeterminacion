@@ -1,7 +1,7 @@
 const User = require("../models/user.model");
 const RbacRole = require("../models/rbacRole.model");
 const UserRole = require("../models/userRole.model");
-const { LEGACY_ROLE_PERMISSIONS, IMPLIED_PERMISSIONS } = require("../config/permissions");
+const { PERMISSIONS, LEGACY_ROLE_PERMISSIONS, IMPLIED_PERMISSIONS } = require("../config/permissions");
 
 const LEGACY_COLLECTIONS = {
   roles: "experimental_roles",
@@ -196,18 +196,77 @@ exports.listUsersWithAccess = async function () {
   }));
 };
 
-exports.upsertRole = async function ({ key, name, description = "", permissions = [], active = true }) {
-  return RbacRole.findOneAndUpdate(
-    { key: String(key).trim().toLowerCase() },
-    {
-      key: String(key).trim().toLowerCase(),
-      name,
-      description,
-      permissions: unique(permissions),
-      active,
-    },
-    { new: true, upsert: true, runValidators: true }
-  ).lean();
+function roleError(message, status = 400) {
+  const error = new Error(message);
+  error.status = status;
+  return error;
+}
+
+function normalizeRoleKey(key) {
+  return String(key === undefined || key === null ? "" : key).trim().toLowerCase();
+}
+
+// Nombre obligatorio, al menos un permiso y solo permisos del catalogo.
+// Los permisos que el rol ya tenia guardados se aceptan aunque no esten en el catalogo
+// (por ejemplo el comodin "*" del rol admin), para no impedir que se lo edite.
+function validateRoleData({ name, permissions }, storedPermissions = []) {
+  const cleanName = String(name === undefined || name === null ? "" : name).trim();
+  if (!cleanName) {
+    throw roleError("El rol tiene que tener un nombre.");
+  }
+  if (!Array.isArray(permissions)) {
+    throw roleError("Los permisos del rol tienen que ser una lista.");
+  }
+  const cleanPermissions = unique(permissions.map((permission) => String(permission || "").trim()));
+  if (!cleanPermissions.length) {
+    throw roleError("El rol tiene que tener al menos un permiso.");
+  }
+  const known = new Set([...Object.values(PERMISSIONS), ...storedPermissions]);
+  const unknown = cleanPermissions.filter((permission) => !known.has(permission));
+  if (unknown.length) {
+    throw roleError(`Permisos que no existen: ${unknown.join(", ")}.`);
+  }
+  return { name: cleanName, permissions: cleanPermissions };
+}
+
+// Alta: nunca pisa un rol que ya existe (activo o inactivo).
+exports.createRole = async function ({ key, name, description = "", permissions = [], active = true }) {
+  const cleanKey = normalizeRoleKey(key);
+  if (!/^[a-z0-9_]+$/.test(cleanKey)) {
+    throw roleError("La clave del rol solo puede tener letras minusculas, numeros y guion bajo.");
+  }
+  const existing = await RbacRole.findOne({ key: cleanKey }).lean();
+  if (existing) {
+    throw roleError(
+      `Ya existe un rol con la clave "${cleanKey}"${existing.active ? "" : " (esta inactivo)"}. Para modificarlo, elegilo en "Editar rol existente".`,
+      409
+    );
+  }
+  const data = validateRoleData({ name, permissions });
+  const role = await RbacRole.create({
+    key: cleanKey,
+    name: data.name,
+    description: String(description || ""),
+    permissions: data.permissions,
+    active: active !== false,
+  });
+  return role.toObject();
+};
+
+// Edicion: el rol tiene que existir; si no se manda "active" conserva el estado que tenia.
+exports.updateRole = async function ({ key, name, description, permissions, active }) {
+  const cleanKey = normalizeRoleKey(key);
+  const existing = await RbacRole.findOne({ key: cleanKey });
+  if (!existing) {
+    throw roleError(`No existe un rol con la clave "${cleanKey}".`, 404);
+  }
+  const data = validateRoleData({ name, permissions }, existing.permissions || []);
+  existing.name = data.name;
+  existing.permissions = data.permissions;
+  if (description !== undefined) existing.description = String(description || "");
+  if (typeof active === "boolean") existing.active = active;
+  await existing.save();
+  return existing.toObject();
 };
 
 exports.assignRole = async function ({ userId, roleKey, assignedBy }) {
