@@ -52,14 +52,49 @@ function etiqueta(linea, lineas) {
   return linea.subcuota === 0 ? "Canon" : "Adicional";
 }
 
-function drawHeader(page, regular, bold, boleta) {
-  drawText(page, regular, "Contribuyente:", 28, 870);
-  drawText(page, bold, boleta.contribuyente, 98, 870, { maxWidth: 190 });
-  drawText(page, regular, "Balneario:", 28, 858);
-  drawText(page, bold, boleta.balneario || "-", 82, 858, { maxWidth: 200 });
-  drawText(page, regular, `Legajo: ${boleta.legajo}`, 28, 846);
-  drawText(page, regular, `Año: ${boleta.anio}`, 28, 834);
+const AVISO_CANON = [
+  "La Municipalidad de Villa Gesell recuerda que el vencimiento de la primera cuota del canon correspondiente a las Unidades Turísticas Fiscales se fija conforme lo establecido en los Pliegos de Bases y Condiciones de las distintas adjudicaciones para el día 15 de enero de 2027.",
+  "De igual manera el vencimiento de la segunda cuota del canon será el 10 de febrero de 2027.",
+  "Se recuerda tener al día el pago del canon establecido para la temporada 2026/2027, como asimismo haber suscripto la adenda contractual por el incremento establecido conforme el aumento de las tarifas de explotación y la garantía contractual por el mismo concepto, siendo estas cuestiones habilitantes de la caducidad de la concesión.",
+];
 
+function wrapLines(font, value, size, maxWidth) {
+  const words = texto(value).split(/\s+/).filter(Boolean);
+  const lines = [];
+  let current = "";
+  for (const word of words) {
+    const next = current ? `${current} ${word}` : word;
+    if (current && font.widthOfTextAtSize(next, size) > maxWidth) {
+      lines.push(current);
+      current = word;
+    } else {
+      current = next;
+    }
+  }
+  if (current) lines.push(current);
+  return lines;
+}
+
+function drawHeader(page, regular, bold, boleta) {
+  const y0 = 884;
+  const paso = 9;
+  drawText(page, regular, "Contribuyente:", 28, y0);
+  drawText(page, bold, boleta.contribuyente, 98, y0, { maxWidth: 470 });
+  drawText(page, regular, "Balneario:", 28, y0 - paso);
+  drawText(page, bold, boleta.balneario || "-", 82, y0 - paso, { maxWidth: 480 });
+  drawText(page, regular, `Legajo: ${boleta.legajo}`, 28, y0 - paso * 2);
+  drawText(page, regular, `Año: ${boleta.anio}`, 28, y0 - paso * 3);
+
+  const size = 7.4;
+  const leading = 8.6;
+  let y = y0 - paso * 3 - 14;
+  AVISO_CANON.forEach((parrafo, index) => {
+    if (index) y -= 3;
+    wrapLines(regular, parrafo, size, 556).forEach((line) => {
+      drawText(page, regular, line, 28, y, { size });
+      y -= leading;
+    });
+  });
 }
 
 function drawPeriodSummary(page, regular, bold, boleta, column, lineas) {
