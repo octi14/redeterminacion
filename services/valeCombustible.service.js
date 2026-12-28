@@ -21,9 +21,24 @@ exports.create = async function (valeData) {
 };
 
 
-exports.findAll = async function () {
+exports.findAll = async function (rango = {}) {
   try {
-    return await ValeCombustible.find();
+    const { desde, hasta } = rango;
+    if (!desde && !hasta) return await ValeCombustible.find();
+    const rangoFecha = {};
+    if (desde) rangoFecha.$gte = desde;
+    if (hasta) rangoFecha.$lte = hasta;
+    return await ValeCombustible.find({
+      $or: [
+        { fechaEmision: rangoFecha },
+        {
+          $and: [
+            { $or: [{ fechaEmision: null }, { fechaEmision: { $exists: false } }] },
+            { createdAt: rangoFecha },
+          ],
+        },
+      ],
+    });
   } catch (e) {
     console.error(e);
     throw new Error("Error al obtener los vales de combustible.");

@@ -19,12 +19,13 @@ exports.getAllByOrden = async function (req, res) {
 
 exports.getAll = async function (req, res){
   try {
-    let vales = await ValeCombustibleService.findAll();
+    const { rangoDesdeQuery } = require("../utils/rangoFechas");
+    let vales = await ValeCombustibleService.findAll(rangoDesdeQuery(req.query));
     return res.status(200).json({
       data: vales,
     });
   } catch (e) {
-    return res.status(400).json({
+    return res.status(e.status || 400).json({
       message: e.message,
     });
   }
