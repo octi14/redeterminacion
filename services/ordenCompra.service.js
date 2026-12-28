@@ -1,9 +1,11 @@
 let OrdenCompra = require("../models/ordenCompra.model");
 let mongoose = require('mongoose');
 
-exports.findAll = async function () {
+exports.findAll = async function (rango = {}) {
   try {
-    return await OrdenCompra.find();
+    const { filtroCampoFecha } = require("../utils/rangoFechas");
+    const filtro = filtroCampoFecha("createdAt", rango) || {};
+    return await OrdenCompra.find(filtro);
   } catch (e) {
     console.error(e);
     throw Error("Error getting ordenCompras.");

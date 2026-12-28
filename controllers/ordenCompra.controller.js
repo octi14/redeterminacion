@@ -16,13 +16,13 @@ async function requirePermission(req, permission) {
 //Obtener todas las órdenes de compra
 exports.getAll = async function (req, res) {
   try {
-    // const { sort, skip, limit } = req.pagination;
-    let ordenes = await OrdenCompraService.findAll();
+    const { rangoDesdeQuery } = require("../utils/rangoFechas");
+    let ordenes = await OrdenCompraService.findAll(rangoDesdeQuery(req.query));
     return res.status(200).json({
       data: ordenes,
     });
   } catch (e) {
-    return res.status(400).json({
+    return res.status(e.status || 400).json({
       message: e.message,
     });
   }
